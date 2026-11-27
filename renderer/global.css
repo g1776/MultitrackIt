@@ -100,7 +100,9 @@ body {
 
 .app {
   display: grid;
-  grid-template-columns: minmax(340px, 420px) 1fr;
+  /* The rail grows a little with the window so the mixer has room on big
+     screens, but never past what reads as a sidebar. */
+  grid-template-columns: clamp(380px, 32vw, 500px) minmax(0, 1fr);
   height: 100%;
 }
 
@@ -108,8 +110,10 @@ body {
    rather than pushing the grid off screen. */
 .app__controls {
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
-  padding: var(--space-5);
+  overflow-x: hidden;
+  padding: var(--space-5) var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -440,6 +444,7 @@ section {
 
 .toolbar__transport > button {
   flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 .armed-dot {
@@ -468,7 +473,8 @@ section {
 
 .tempo-pill__toggle {
   min-height: 44px;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
+  flex-shrink: 0;
   border: none;
   border-radius: 0;
   background: var(--paper-sunken);
@@ -489,6 +495,7 @@ section {
 
 .tempo-pill__bpm {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -498,6 +505,7 @@ section {
 
 .tempo-pill__value {
   min-width: 7ch;
+  white-space: nowrap;
   text-align: center;
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
@@ -553,10 +561,26 @@ section {
 
 .mixer {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--space-2);
+}
+
+.mixer__tracks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
   overflow-x: auto;
   padding-bottom: var(--space-1);
+  scrollbar-width: thin;
+}
+
+.mixer__fixed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  flex-shrink: 0;
 }
 
 .mixer__divider {
@@ -579,7 +603,7 @@ section {
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  width: 64px;
+  width: 58px;
   flex-shrink: 0;
 }
 

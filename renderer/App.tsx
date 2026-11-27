@@ -13,6 +13,7 @@ import { VideoGrid } from "./components/VideoGrid";
 import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
+import { subscribeToAppMenu } from "./menu/appMenu";
 
 export function App() {
   const project = useProjectStore((s) => s.project);
@@ -31,6 +32,9 @@ export function App() {
   useEffect(() => {
     void refreshSavedProjects();
   }, [refreshSavedProjects]);
+
+  // File menu (New Project / Open Recent / Save) — Electron only.
+  useEffect(() => subscribeToAppMenu(), []);
 
   const tracks = project?.tracks ?? [];
   const hasAnyRecordedTake = tracks.some((t) => t.selectedTakeId);

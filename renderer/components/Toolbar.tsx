@@ -2,6 +2,7 @@ import { ArrowLeft, Camera, CameraOff, Circle, Play, Save, Square } from "lucide
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
+import { confirmLeaveProject } from "../menu/appMenu";
 
 /**
  * The open Project's name and transport: save, arm, record a new Track, and
@@ -33,8 +34,7 @@ export function Toolbar({
   const recordingNewTrack = isRecording && recordingTrackId === undefined;
 
   function leaveProject() {
-    if (busy) return;
-    if (window.confirm("Leave this Project? Anything not saved will be lost.")) void closeProject();
+    if (confirmLeaveProject()) void closeProject();
   }
 
   return (

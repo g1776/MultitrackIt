@@ -31,48 +31,54 @@ export function MonitorMixPanel() {
         <Headphones size={14} aria-hidden /> Monitor Mix
       </h3>
       <div className="mixer">
-        {tracks.length === 0 && <span className="mixer__empty">Tracks appear here as you record them.</span>}
-        {tracks.map((track) => (
-          <Strip
-            key={track.id}
-            name={<span>{track.name}</span>}
-            title={track.name}
-            level={levelOf(track.id)}
-            muted={track.mute}
-            onLevel={(level) => setMonitorMixLevel(track.id, level)}
-            onMute={() => setTrackMuteSolo(track.id, { mute: !track.mute })}
-            label={track.name}
-          />
-        ))}
+        {/* Tracks scroll on their own; Guide and Master stay pinned in view
+            however many Tracks there are or however narrow the rail is. */}
+        <div className="mixer__tracks">
+          {tracks.length === 0 && <span className="mixer__empty">Tracks appear here as you record them.</span>}
+          {tracks.map((track) => (
+            <Strip
+              key={track.id}
+              name={<span>{track.name}</span>}
+              title={track.name}
+              level={levelOf(track.id)}
+              muted={track.mute}
+              onLevel={(level) => setMonitorMixLevel(track.id, level)}
+              onMute={() => setTrackMuteSolo(track.id, { mute: !track.mute })}
+              label={track.name}
+            />
+          ))}
+        </div>
 
         <div className="mixer__divider" aria-hidden />
 
-        {guide && (
-          <Strip
-            variant="guide"
-            name={
-              <>
-                {guideIsMetronome ? <Metronome size={12} aria-hidden /> : <Music size={12} aria-hidden />}
-                <span>Guide</span>
-              </>
-            }
-            title={guideIsMetronome ? "Guide · Metronome" : "Guide · imported audio"}
-            label="Guide"
-            level={levelOf("guide")}
-            muted={!guide.includeInMonitorMix}
-            onLevel={(level) => setMonitorMixLevel("guide", level)}
-            onMute={() => setGuideIncludeInMonitorMix(!guide.includeInMonitorMix)}
-          />
-        )}
+        <div className="mixer__fixed">
+          {guide && (
+            <Strip
+              variant="guide"
+              name={
+                <>
+                  {guideIsMetronome ? <Metronome size={12} aria-hidden /> : <Music size={12} aria-hidden />}
+                  <span>Guide</span>
+                </>
+              }
+              title={guideIsMetronome ? "Guide · Metronome" : "Guide · imported audio"}
+              label="Guide"
+              level={levelOf("guide")}
+              muted={!guide.includeInMonitorMix}
+              onLevel={(level) => setMonitorMixLevel("guide", level)}
+              onMute={() => setGuideIncludeInMonitorMix(!guide.includeInMonitorMix)}
+            />
+          )}
 
-        <Strip
-          variant="master"
-          name={<span>Master</span>}
-          title="Master — scales every level in the mix"
-          label="Master"
-          level={levelOf(MASTER_MONITOR_TARGET)}
-          onLevel={(level) => setMonitorMixLevel(MASTER_MONITOR_TARGET, level)}
-        />
+          <Strip
+            variant="master"
+            name={<span>Master</span>}
+            title="Master — scales every level in the mix"
+            label="Master"
+            level={levelOf(MASTER_MONITOR_TARGET)}
+            onLevel={(level) => setMonitorMixLevel(MASTER_MONITOR_TARGET, level)}
+          />
+        </div>
       </div>
     </section>
   );

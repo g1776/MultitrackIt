@@ -2,7 +2,12 @@
 // no privileged APIs need to be bridged for that. Project persistence does
 // need main-process filesystem access, bridged here as `window.projectStorage`.
 import { contextBridge, ipcRenderer } from "electron";
-import type { StoredDiagnosticsReport, StoredMediaFile, StoredProjectSnapshot } from "./ipcTypes";
+import type {
+  AppMenuCommand,
+  StoredDiagnosticsReport,
+  StoredMediaFile,
+  StoredProjectSnapshot,
+} from "./ipcTypes";
 
 contextBridge.exposeInMainWorld("projectStorage", {
   saveProject: (snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) =>
@@ -17,4 +22,14 @@ contextBridge.exposeInMainWorld("projectStorage", {
 contextBridge.exposeInMainWorld("diagnosticsStorage", {
   writeReport: (fileName: string, report: StoredDiagnosticsReport) =>
     ipcRenderer.invoke("diagnostics:write", fileName, report),
+});
+
+// Native menu picks (File > New Project / Open Recent / Save), delivered to
+// the renderer to act on. Returns an unsubscribe function.
+contextBridge.exposeInMainWorld("appMenu", {
+  onCommand: (listener: (command: AppMenuCommand) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, command: AppMenuCommand) => listener(command);
+    ipcRenderer.on("app-menu:command", handler);
+    return () => ipcRenderer.removeListener("app-menu:command", handler);
+  },
 });
