@@ -1,18 +1,22 @@
+import { ArrowLeft, Camera, CameraOff, Circle, Play, Save, Square } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
 
+/**
+ * The open Project's name and transport: save, arm, record a new Track, and
+ * play. Diagnostics is no longer reachable from here (ADR 0007, #36) — it
+ * lives on the home screen, which the back button returns to.
+ */
 export function Toolbar({
   projectName,
   hasAnyRecordedTake,
-  onOpenDiagnostics,
 }: {
   projectName: string;
   hasAnyRecordedTake: boolean;
-  /** Opens the Diagnostics panel, which closes itself. The panel's own affordances stay in the panel — only its door is here. */
-  onOpenDiagnostics: () => void;
 }) {
   const saveProject = useProjectStore((s) => s.saveProject);
+  const closeProject = useProjectStore((s) => s.closeProject);
   const isSaving = useProjectStore((s) => s.isSaving);
   const trackCount = useProjectStore((s) => s.project?.tracks.length ?? 0);
 
@@ -25,32 +29,80 @@ export function Toolbar({
   const playToggle = useTransportStore((s) => s.playToggle);
   const armToggle = useTransportStore((s) => s.armToggle);
 
+  const busy = leadInPhase !== null || isRecording || isPlaying;
+  const recordingNewTrack = isRecording && recordingTrackId === undefined;
+
+  function leaveProject() {
+    if (busy) return;
+    if (window.confirm("Leave this Project? Anything not saved will be lost.")) void closeProject();
+  }
+
   return (
-    <>
-      <h2>{projectName}</h2>
-      <div className="panel">
-        <button onClick={() => void saveProject()} disabled={isSaving}>
-          {isSaving ? "Saving…" : "Save Project"}
-        </button>
+    <section className="card">
+      <div className="toolbar__header">
         <button
+          type="button"
+          className="btn--quiet btn--sm"
+          onClick={leaveProject}
+          disabled={busy}
+          aria-label="Back to Projects"
+          title="Back to Projects"
+        >
+          <ArrowLeft size={16} aria-hidden />
+        </button>
+        <h2 className="toolbar__name" title={projectName}>
+          {projectName}
+        </h2>
+        <button
+          type="button"
+          className="btn--sm"
+          onClick={() => void saveProject()}
+          disabled={isSaving}
+        >
+          <Save size={14} aria-hidden />
+          {isSaving ? "Saving…" : "Save"}
+        </button>
+      </div>
+
+      <div className="toolbar__transport">
+        <button
+          type="button"
           onClick={() => void armToggle()}
           disabled={leadInPhase !== null || isRecording}
           aria-pressed={isArmed}
+          title={isArmed ? "Release the camera & mic" : "Open the camera & mic now, so recording starts sooner"}
         >
-          {isArmed ? "Disarm" : "Arm Camera & Mic"}
+          {isArmed ? (
+            <>
+              <span className="armed-dot is-recording" aria-hidden />
+              <CameraOff size={16} aria-hidden /> Disarm
+            </>
+          ) : (
+            <>
+              <Camera size={16} aria-hidden /> Arm
+            </>
+          )}
         </button>
         <button
+          type="button"
+          className={`btn--record${recordingNewTrack ? " is-recording" : ""}`}
           onClick={() => void recordToggle(undefined)}
-          disabled={leadInPhase !== null || (isRecording && recordingTrackId !== undefined)}
+          disabled={leadInPhase !== null || isPlaying || (isRecording && recordingTrackId !== undefined)}
         >
-          {isRecording && recordingTrackId === undefined ? "Stop Recording" : "Record New Track"}
+          {recordingNewTrack ? <Square size={14} aria-hidden fill="currentColor" /> : <Circle size={14} aria-hidden fill="currentColor" />}
+          {recordingNewTrack ? "Stop" : "Record new Track"}
         </button>
         {hasAnyRecordedTake && (
-          <button onClick={() => void playToggle()} disabled={isRecording || leadInPhase !== null}>
-            {isPlaying ? "Stop" : "Play All Tracks"}
+          <button
+            type="button"
+            className="btn--primary"
+            onClick={() => void playToggle()}
+            disabled={isRecording || leadInPhase !== null}
+          >
+            {isPlaying ? <Square size={14} aria-hidden fill="currentColor" /> : <Play size={14} aria-hidden fill="currentColor" />}
+            {isPlaying ? "Stop" : "Play all"}
           </button>
         )}
-        <button onClick={onOpenDiagnostics}>Diagnostics</button>
       </div>
 
       <CountIn />
@@ -58,6 +110,6 @@ export function Toolbar({
       {isRecording && trackCount > 1 && (
         <p className="hint">Monitoring {trackCount - 1} previously recorded Track(s) in sync while you record.</p>
       )}
-    </>
+    </section>
   );
 }

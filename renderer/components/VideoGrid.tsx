@@ -141,7 +141,7 @@ export function VideoGrid({ tracks }: { tracks: Track[] }) {
         const cellTrack = tracks.find((t) => t.id === cell.trackId);
         const mediaRef = cellTrack && selectedTakeMediaRef(cellTrack);
         return (
-          <div key={cell.key} className="video-grid__cell">
+          <div key={cell.key} className={`video-grid__cell${cell.isLive ? " video-grid__cell--live" : ""}`}>
             {cell.isLive ? (
               // eslint-disable-next-line jsx-a11y/media-has-caption
               <video ref={livePreviewVideoRef} muted playsInline autoPlay />

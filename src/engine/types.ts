@@ -56,8 +56,8 @@ export interface Project {
 }
 
 export interface MonitorMixLevel {
-  /** Track id or the reserved "guide" id. */
-  targetId: TrackId | "guide";
+  /** Track id, the reserved "guide" id, or the reserved "master" id (see `MASTER_MONITOR_TARGET`). */
+  targetId: TrackId | "guide" | "master";
   level: number;
 }
 

@@ -15,6 +15,7 @@ import type { EngineStatus, Guide, Project, Take, TakeId, Track, TrackId } from 
 import { buildCompositeSchedule, buildMixUpdates, buildMonitorMixSchedule } from "./scheduling";
 import { computeCountIn, type CountInPlan } from "./countIn";
 import { computeMetronomeClicks, type MetronomeParams } from "./metronome";
+import { applyMasterLevel, clampMonitorLevel, MASTER_MONITOR_TARGET } from "./monitorMix";
 import type { ProjectSnapshot } from "../persistence/types";
 
 let idCounter = 0;
@@ -110,7 +111,7 @@ function positiveOr(value: number | undefined, fallback: number): number {
 export class RecordingEngine {
   private project: Project | null = null;
   private status: EngineStatus = "idle";
-  private monitorMix = new Map<TrackId | "guide", number>();
+  private monitorMix = new Map<TrackId | "guide" | typeof MASTER_MONITOR_TARGET, number>();
   private activeCaptureHandle: CaptureHandle | null = null;
   private activeCaptureTrackId: TrackId | null = null;
   private activePlaybackHandle: PlaybackHandle | null = null;
@@ -178,12 +179,9 @@ export class RecordingEngine {
   }
 
   /**
-   * Creates a Project at a fixed tempo and time signature (defaulting to
-   * 100bpm, 4/4). Both are settable only here: they are read-only for the
-   * Project's lifetime, so anything already recorded against them — Takes,
-   * and a metronome Guide generated from them — can never be invalidated by
-   * a later change. Re-tempoing an existing Project is a separate problem,
-   * not yet modelled.
+   * Creates a Project at a given tempo and time signature (defaulting to
+   * 100bpm, 4/4). Both can later be changed with `setTempo`, but only while
+   * idle — see there for what a change does and doesn't touch.
    */
   createProject(name: string, tempo: { bpm?: number; beatsPerBar?: number } = {}): Project {
     if (tempo.bpm !== undefined && !(tempo.bpm > 0)) throw new Error("bpm must be positive");
@@ -200,6 +198,37 @@ export class RecordingEngine {
       beatsPerBar: tempo.beatsPerBar ?? DEFAULT_BEATS_PER_BAR,
     };
     return this.project;
+  }
+
+  /**
+   * Changes the Project's tempo and/or time signature (ADR 0007's Tempo &
+   * Metronome cluster). Only while idle: a lead-in, recording, or playback
+   * already in flight was planned against the old values. This changes what
+   * the *next* Count-in and Metronome use — it does not re-time Takes already
+   * recorded, and it does not regenerate an existing Metronome Guide; a caller
+   * that wants the Metronome to follow the new tempo calls
+   * `generateMetronomeGuide` afterwards.
+   */
+  setTempo(changes: { bpm?: number; beatsPerBar?: number }): void {
+    const project = this.requireProject();
+    if (this.status !== "idle") {
+      throw new Error(`Cannot change tempo while ${this.status}`);
+    }
+    if (changes.bpm !== undefined && !(changes.bpm > 0)) throw new Error("bpm must be positive");
+    if (changes.beatsPerBar !== undefined && !(changes.beatsPerBar > 0)) {
+      throw new Error("beatsPerBar must be positive");
+    }
+    if (changes.bpm !== undefined) project.tempoBpm = changes.bpm;
+    if (changes.beatsPerBar !== undefined) project.beatsPerBar = changes.beatsPerBar;
+  }
+
+  /** Removes the Project's Guide (imported or Metronome), if any. Only while idle, since a running schedule may include it. */
+  clearGuide(): void {
+    const project = this.requireProject();
+    if (this.status !== "idle") {
+      throw new Error(`Cannot remove the Guide while ${this.status}`);
+    }
+    project.guide = null;
   }
 
   /** Imports reference audio as the Project's Guide, replacing any existing one. */
@@ -273,7 +302,7 @@ export class RecordingEngine {
     if (this.status === "playing" && this.activePlaybackHandle) {
       this.playback.updateMix(
         this.activePlaybackHandle,
-        buildMixUpdates(project.tracks, project.guide, this.monitorMix)
+        buildMixUpdates(project.tracks, project.guide, this.effectiveMonitorMix())
       );
     }
   }
@@ -493,7 +522,7 @@ export class RecordingEngine {
     const monitorSchedule = buildMonitorMixSchedule(
       project.tracks,
       project.guide,
-      this.monitorMix,
+      this.effectiveMonitorMix(),
       track.id,
       plan.leadInMs,
       this.capture.getLatencyMs?.()
@@ -642,7 +671,7 @@ export class RecordingEngine {
       const project = this.requireProject();
       await this.playback.stop(this.activePlaybackHandle);
       this.events?.record({ type: "playback-stopped", purpose: "composite" });
-      const schedule = buildCompositeSchedule(project.tracks, project.guide, this.monitorMix);
+      const schedule = buildCompositeSchedule(project.tracks, project.guide, this.effectiveMonitorMix());
       this.activePlaybackHandle = await this.startPlayback("composite", schedule);
     }
   }
@@ -656,17 +685,40 @@ export class RecordingEngine {
       const project = this.requireProject();
       this.playback.updateMix(
         this.activePlaybackHandle,
-        buildMixUpdates(project.tracks, project.guide, this.monitorMix)
+        buildMixUpdates(project.tracks, project.guide, this.effectiveMonitorMix())
       );
     }
   }
 
-  setMonitorMixLevel(targetId: TrackId | "guide", level: number): void {
-    this.monitorMix.set(targetId, level);
+  /**
+   * Sets one Monitor Mix level — a Track's, the Guide's, or the Master
+   * (`MASTER_MONITOR_TARGET`) applied on top of both — clamped to
+   * [0, 1]. During composite playback the change is pushed live, the same
+   * way mute/solo is.
+   */
+  setMonitorMixLevel(targetId: TrackId | "guide" | typeof MASTER_MONITOR_TARGET, level: number): void {
+    this.monitorMix.set(targetId, clampMonitorLevel(level));
+
+    if (this.status === "playing" && this.activePlaybackHandle) {
+      const project = this.requireProject();
+      this.playback.updateMix(
+        this.activePlaybackHandle,
+        buildMixUpdates(project.tracks, project.guide, this.effectiveMonitorMix())
+      );
+    }
   }
 
-  getMonitorMixLevel(targetId: TrackId | "guide"): number | undefined {
+  getMonitorMixLevel(targetId: TrackId | "guide" | typeof MASTER_MONITOR_TARGET): number | undefined {
     return this.monitorMix.get(targetId);
+  }
+
+  /** The stored levels with the Master level folded in — what every schedule and mix update is actually built from. */
+  private effectiveMonitorMix(): Map<TrackId | "guide", number> {
+    const project = this.requireProject();
+    return applyMasterLevel<TrackId | "guide">(this.monitorMix, [
+      ...project.tracks.map((t) => t.id),
+      "guide",
+    ]);
   }
 
   async play(): Promise<void> {
@@ -674,7 +726,7 @@ export class RecordingEngine {
       throw new Error(`Cannot start playback while ${this.status}`);
     }
     const project = this.requireProject();
-    const schedule = buildCompositeSchedule(project.tracks, project.guide, this.monitorMix);
+    const schedule = buildCompositeSchedule(project.tracks, project.guide, this.effectiveMonitorMix());
 
     this.activePlaybackHandle = await this.startPlayback("composite", schedule);
     this.setStatus("playing");

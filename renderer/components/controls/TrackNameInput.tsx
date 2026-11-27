@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 
-export function TrackNameInput({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+export function TrackNameInput({
+  name,
+  onRename,
+  className = "input-name",
+}: {
+  name: string;
+  onRename: (name: string) => void;
+  className?: string;
+}) {
   const [draft, setDraft] = useState(name);
 
   useEffect(() => setDraft(name), [name]);
@@ -17,7 +25,7 @@ export function TrackNameInput({ name, onRename }: { name: string; onRename: (na
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       aria-label={`Rename ${name}`}
-      className="input-name"
+      className={className}
     />
   );
 }

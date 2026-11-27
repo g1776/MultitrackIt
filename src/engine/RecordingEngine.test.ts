@@ -728,6 +728,108 @@ describe("RecordingEngine", () => {
     });
   });
 
+  describe("setTempo", () => {
+    it("changes the Project's tempo and time signature", () => {
+      engine.createProject("My Song");
+      engine.setTempo({ bpm: 132, beatsPerBar: 3 });
+      expect(engine.getActiveProject()).toMatchObject({ tempoBpm: 132, beatsPerBar: 3 });
+    });
+
+    it("leaves an omitted field unchanged", () => {
+      engine.createProject("My Song", { bpm: 90, beatsPerBar: 6 });
+      engine.setTempo({ bpm: 120 });
+      expect(engine.getActiveProject()).toMatchObject({ tempoBpm: 120, beatsPerBar: 6 });
+    });
+
+    it("rejects non-positive values", () => {
+      engine.createProject("My Song");
+      expect(() => engine.setTempo({ bpm: 0 })).toThrow();
+      expect(() => engine.setTempo({ beatsPerBar: -1 })).toThrow();
+    });
+
+    it("is refused while recording", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      expect(() => engine.setTempo({ bpm: 140 })).toThrow(/recording/);
+    });
+
+    it("is what the next Metronome is generated at", () => {
+      const metronomeEngine = new RecordingEngine(capture, playback, {
+        countIn,
+        ...NO_LEAD_IN,
+        metronomeAudio: fakeMetronomeAudio,
+      });
+      metronomeEngine.createProject("My Song");
+      metronomeEngine.setTempo({ bpm: 120, beatsPerBar: 3 });
+      const guide = metronomeEngine.generateMetronomeGuide({ durationMs: 2000 });
+      expect(guide.metronomeSchedule).toEqual(
+        computeMetronomeClicks({ bpm: 120, beatsPerBar: 3, durationMs: 2000 })
+      );
+    });
+  });
+
+  describe("clearGuide", () => {
+    it("removes the Guide", () => {
+      engine.createProject("My Song");
+      engine.importGuide("guide-media-ref");
+      engine.clearGuide();
+      expect(engine.getActiveProject()!.guide).toBeNull();
+    });
+  });
+
+  describe("Monitor Mix levels", () => {
+    it("clamps levels into [0, 1]", () => {
+      engine.createProject("My Song");
+      engine.setMonitorMixLevel("guide", 1.7);
+      expect(engine.getMonitorMixLevel("guide")).toBe(1);
+      engine.setMonitorMixLevel("guide", -0.2);
+      expect(engine.getMonitorMixLevel("guide")).toBe(0);
+    });
+
+    it("applies the Master level on top of each Track's own level", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+      const trackId = engine.getActiveProject()!.tracks[0].id;
+
+      engine.setMonitorMixLevel(trackId, 0.8);
+      engine.setMonitorMixLevel("master", 0.5);
+      await engine.play();
+
+      expect(playback.playedSchedules.at(-1)!.entries[0].volume).toBeCloseTo(0.4);
+    });
+
+    it("applies Master to a Track whose own level was never set", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+
+      engine.setMonitorMixLevel("master", 0.25);
+      await engine.play();
+
+      expect(playback.playedSchedules.at(-1)!.entries[0].volume).toBeCloseTo(0.25);
+    });
+
+    it("pushes level changes live during playback", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+      const trackId = engine.getActiveProject()!.tracks[0].id;
+      await engine.play();
+
+      engine.setMonitorMixLevel(trackId, 0.3);
+
+      expect(playback.mixUpdates.at(-1)!.updates[0].volume).toBeCloseTo(0.3);
+    });
+
+    it("persists the Master level with the snapshot", () => {
+      engine.createProject("My Song");
+      engine.setMonitorMixLevel("master", 0.6);
+      const snapshot = engine.exportSnapshot();
+      expect(snapshot.monitorMix).toContainEqual({ targetId: "master", level: 0.6 });
+    });
+  });
+
   describe("stop", () => {
     it("stops playback and returns to idle", async () => {
       engine.createProject("My Song");

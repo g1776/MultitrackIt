@@ -1,23 +1,47 @@
 /*
- * The app's single global stylesheet (issue #14). Deliberately one file of
- * element-level rules plus a handful of classes, rather than styles
- * distributed across components: this is a legibility pass, not a design
- * pass, and the forthcoming design pass is expected to replace it wholesale.
- * Keeping it in one place makes that replacement a single deletion.
+ * The app's visual system (ADR 0007, #32): a warm cream/paper base, one
+ * deep teal accent for primary actions and active states, and recording-red
+ * reserved exclusively for armed/recording state. Replaces the #14
+ * legibility pass, carrying over its type and spacing scales.
  *
- * Scope: a type scale, a spacing scale, control sizing, and section
- * separation. Deliberately no colour *system* — the few greys below are bare
- * literals for borders and text contrast, not tokens to build a palette on,
- * and no theming, dark mode, or web-font dependency is introduced.
+ * Components consume these tokens by name; nothing below the token block
+ * should introduce a raw colour. Still one file: the app is small enough
+ * that a single stylesheet stays easier to scan than per-component CSS.
  */
 
 :root {
-  /* Type scale — 1.25 ratio off a 16px base. */
-  --font-size-sm: 0.8rem;
-  --font-size-base: 1rem;
-  --font-size-md: 1.25rem;
-  --font-size-lg: 1.563rem;
-  --font-size-xl: 1.953rem;
+  /* ---- Colour ---------------------------------------------------------- */
+  --paper: #faf6ee;          /* app background */
+  --paper-raised: #ffffff;   /* cards, panels */
+  --paper-sunken: #f1ead9;   /* wells, inactive controls, fader tracks */
+  --paper-deep: #e8e0cc;     /* Guide fader track */
+  --ink: #2b2620;            /* primary text, Master fader */
+  --ink-soft: #6b6255;       /* secondary text */
+  --ink-faint: #9a9081;      /* placeholders, disabled */
+  --line: #e2d8c3;           /* borders, dividers */
+  --line-strong: #c9bd9c;
+
+  --accent: #1f5f4f;         /* primary actions, active (non-recording) state */
+  --accent-strong: #17473a;
+  --accent-soft: #d9e8e2;
+  --on-accent: #ffffff;
+
+  /* Reserved for armed/recording state only — never reuse for anything else. */
+  --record: #c23b3b;
+  --record-strong: #a32f2f;
+  --record-soft: #f6d9d9;
+  --record-glow: rgba(194, 59, 59, 0.35);
+
+  --stage: #1d1a16;          /* video tile background */
+
+  /* ---- Type (1.25 ratio off a 15px base) ------------------------------- */
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-base: 0.9375rem;
+  --font-size-md: 1.125rem;
+  --font-size-lg: 1.375rem;
+  --font-size-xl: 1.75rem;
 
   --font-weight-normal: 400;
   --font-weight-medium: 600;
@@ -26,7 +50,7 @@
   --line-height-tight: 1.2;
   --line-height-base: 1.5;
 
-  /* Spacing scale — 4px base, doubling. */
+  /* ---- Space, shape, depth --------------------------------------------- */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -34,13 +58,23 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --radius: 4px;
-  --border: 1px solid #d0d0d0;
-  --control-height: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
 
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-sm: 0 1px 2px rgba(43, 38, 32, 0.08);
+  --shadow-md: 0 4px 12px rgba(43, 38, 32, 0.1);
+  --shadow-lg: 0 10px 30px rgba(43, 38, 32, 0.18);
+
+  --control-height: 34px;
+  --focus-ring: 0 0 0 3px rgba(31, 95, 79, 0.3);
+
+  font-family: var(--font-sans);
   font-size: var(--font-size-base);
   line-height: var(--line-height-base);
+  color: var(--ink);
+  background: var(--paper);
 }
 
 * {
@@ -55,59 +89,81 @@ body,
 
 body {
   margin: 0;
+  background: var(--paper);
+  color: var(--ink);
   /* The page itself never scrolls: both panes are sized to the viewport and
      the controls pane does its own scrolling if it needs to. */
   overflow: hidden;
 }
 
-/* Controls left, video grid right, both fitting the viewport. */
+/* ---- Shell: controls rail left, video stage right ---------------------- */
+
 .app {
   display: grid;
-  grid-template-columns: minmax(300px, 380px) 1fr;
-  gap: var(--space-5);
+  grid-template-columns: minmax(340px, 420px) 1fr;
   height: 100%;
-  padding: var(--space-5);
 }
 
 /* The one scrollable region — a Project with many Tracks overflows here
-   rather than pushing the grid off screen. min-height:0 is what lets a grid
-   child actually scroll instead of stretching its track. */
+   rather than pushing the grid off screen. */
 .app__controls {
   min-height: 0;
   overflow-y: auto;
-  padding-right: var(--space-3);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-right: 1px solid var(--line);
+}
+
+/* Cards keep their natural height; the rail scrolls instead of squashing them. */
+.app__controls > * {
+  flex-shrink: 0;
 }
 
 /* Centres the grid in whatever space is left over once it has been shrunk
-   to fit. min-width/min-height:0 keep this track from being sized by the
-   grid's intrinsic size instead of the pane's, and container-type:size makes
-   the pane's own dimensions queryable so the grid can size itself against
-   them (see .video-grid). */
+   to fit; container-type:size lets the grid size itself against the pane. */
 .app__stage {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   min-width: 0;
   min-height: 0;
+  padding: var(--space-5);
   container-type: size;
+  background: var(--paper-sunken);
 }
 
-/* Narrow windows: stack the panes, giving the grid a fixed share of the
-   height so it still never runs past the bottom of the screen. */
 @media (max-width: 800px) {
   .app {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr minmax(0, 40%);
   }
+  .app__controls {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
 }
 
-/* ---- Headings, labels, values ---------------------------------------- */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
+  color: var(--accent-strong);
+}
+
+/* ---- Type ------------------------------------------------------------- */
 
 h1,
 h2,
 h3 {
   line-height: var(--line-height-tight);
-  margin: 0 0 var(--space-3);
+  margin: 0;
 }
 
 h1 {
@@ -125,21 +181,32 @@ h3 {
   font-weight: var(--font-weight-medium);
 }
 
+/* Section heading inside a rail card — small caps-ish label, not a shout. */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
 label {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  color: #444;
+  color: var(--ink-soft);
 }
 
-/* A read-only piece of data (a Take count, a status word) — distinguished
-   from the label naming it by being larger, heavier, and darker. */
 .value {
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
-  color: #111;
+  color: var(--ink);
 }
 
 .status {
@@ -150,14 +217,14 @@ label {
 
 .hint {
   font-size: var(--font-size-sm);
-  color: #555;
+  color: var(--ink-soft);
   margin: var(--space-2) 0 0;
 }
 
 .error {
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
-  color: #b00020;
+  color: var(--record-strong);
   margin-top: var(--space-4);
 }
 
@@ -168,25 +235,93 @@ input,
 select {
   font: inherit;
   font-size: var(--font-size-base);
+  color: inherit;
 }
 
 button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   min-height: var(--control-height);
   padding: 0 var(--space-3);
-  border: var(--border);
-  border-radius: var(--radius);
-  background: #f4f4f4;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 button:hover:not(:disabled) {
-  background: #e8e8e8;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[role="slider"]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
+}
+
+/* Primary: the one main action in a group. */
+.btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+}
+
+/* Record: only for starting/stopping a recording. */
+.btn--record {
+  background: var(--record);
+  border-color: var(--record);
+  color: var(--on-accent);
+}
+
+.btn--record:hover:not(:disabled) {
+  background: var(--record-strong);
+  border-color: var(--record-strong);
+  color: var(--on-accent);
+}
+
+/* Quiet: low-hierarchy, text-like. */
+.btn--quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  background: var(--paper-sunken);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.btn--sm {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+/* A toggle that is on (mute/solo/armed-off-red states use their own). */
+.btn--toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 
 input[type="text"],
@@ -195,30 +330,78 @@ input:not([type]),
 select {
   min-height: var(--control-height);
   padding: 0 var(--space-2);
-  border: var(--border);
-  border-radius: var(--radius);
-  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+input:not([type]):focus,
+select:focus {
+  border-color: var(--accent);
 }
 
 input[type="file"] {
   font-size: var(--font-size-sm);
 }
 
-input[type="range"] {
-  min-width: 120px;
-}
-
 input[type="checkbox"] {
   width: 16px;
   height: 16px;
+  accent-color: var(--accent);
 }
 
-/* ---- Grouping and separation ------------------------------------------ */
+input[type="range"] {
+  min-width: 120px;
+  accent-color: var(--accent);
+}
 
-/* A group of related controls: separated from its neighbours by a rule and
-   generous spacing, so the app reads as sections rather than one run-on row. */
+.input-numeric {
+  width: 72px;
+}
+
+.input-name {
+  width: 160px;
+}
+
+/* ---- Recording pulse (#37) --------------------------------------------- */
+
+/* Slow and restrained — a breathing ring, not a flashing alarm. */
+@keyframes record-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--record-glow);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(194, 59, 59, 0);
+  }
+}
+
+.is-recording {
+  animation: record-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-recording {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--record-glow);
+  }
+}
+
+/* ---- Rail cards and legacy grouping ------------------------------------ */
+
+.card {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Kept for DiagnosticsPanel, which inherits tokens but isn't redesigned. */
 section {
-  margin-top: var(--space-5);
+  margin-top: 0;
 }
 
 .panel {
@@ -227,8 +410,639 @@ section {
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-4) 0;
-  border-top: var(--border);
+  border-top: 1px solid var(--line);
 }
+
+/* ---- Toolbar ----------------------------------------------------------- */
+
+.toolbar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.toolbar__name {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar__transport {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.toolbar__transport > button {
+  flex: 1 1 auto;
+}
+
+.armed-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--record);
+}
+
+/* ---- Tempo & Metronome pill (#33) -------------------------------------- */
+
+.tempo-pill {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 120ms ease;
+}
+
+.tempo-pill--on {
+  border-color: var(--accent);
+}
+
+.tempo-pill__toggle {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: 0;
+  background: var(--paper-sunken);
+  color: var(--ink-soft);
+}
+
+.tempo-pill__toggle:hover:not(:disabled) {
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.tempo-pill__toggle[aria-pressed="true"],
+.tempo-pill__toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.tempo-pill__bpm {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+}
+
+.tempo-pill__value {
+  min-width: 7ch;
+  text-align: center;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+  border-radius: var(--radius-sm);
+  padding: 2px var(--space-1);
+}
+
+.tempo-pill__value:hover {
+  background: var(--paper-sunken);
+}
+
+.tempo-pill__value--disabled {
+  cursor: default;
+  color: var(--ink-faint);
+}
+
+.tempo-pill__value--disabled:hover {
+  background: transparent;
+}
+
+.tempo-pill__input {
+  width: 7ch;
+  min-height: 28px;
+  text-align: center;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  border-color: var(--accent);
+}
+
+.stepper-btn {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  touch-action: none;
+}
+
+.tempo-pill__meter {
+  border: none;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+/* ---- Monitor Mix fader bank (#34) -------------------------------------- */
+
+.mixer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+}
+
+.mixer__divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--line);
+  margin: 0 var(--space-1);
+  flex-shrink: 0;
+}
+
+.mixer__empty {
+  font-size: var(--font-size-sm);
+  color: var(--ink-faint);
+  align-self: center;
+  padding: 0 var(--space-2);
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 64px;
+  flex-shrink: 0;
+}
+
+/* Fixed height so every fader top-aligns regardless of name length. */
+.strip__name {
+  height: 2.2em;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.strip__name-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.1em;
+}
+
+.strip__name-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip__level {
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.strip__mute {
+  min-height: 26px;
+  width: 100%;
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-xs);
+}
+
+.strip__mute[aria-pressed="true"] {
+  background: var(--paper-sunken);
+  color: var(--ink-soft);
+}
+
+.fader {
+  position: relative;
+  width: 22px;
+  height: 140px;
+  border-radius: var(--radius-pill);
+  background: var(--paper-sunken);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.fader--guide {
+  background: var(--paper-deep);
+  border: 1px solid var(--line-strong);
+}
+
+.fader--master {
+  background: var(--ink);
+  border: 1px solid var(--ink);
+}
+
+.fader--muted {
+  opacity: 0.4;
+}
+
+.fader__fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.fader--master .fader__fill {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.fader__handle {
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  height: 14px;
+  border-radius: 5px;
+  background: var(--accent);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+
+.fader--master .fader__handle {
+  background: var(--paper);
+}
+
+/* ---- Guide ------------------------------------------------------------- */
+
+.guide__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.guide__file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--ink-soft);
+}
+
+/* A file input dressed as a small button: the real input sits invisibly on top. */
+.file-button {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.file-button:hover:not([aria-disabled]) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.file-button[aria-disabled] {
+  opacity: 0.45;
+}
+
+.file-button input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ---- Track cards (#35) ------------------------------------------------- */
+
+.track-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.track-card {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.track-card--recording {
+  border-color: var(--record);
+}
+
+.track-card--muted .track-card__thumb {
+  opacity: 0.45;
+}
+
+.track-card__thumb {
+  position: relative;
+  width: 96px;
+  height: 54px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--stage);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.track-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.track-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.track-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.track-card__name {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: var(--font-weight-bold);
+}
+
+.track-card__name:hover {
+  border-color: var(--line);
+}
+
+.track-card__actions {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.ms-btn {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.ms-btn[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.ms-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--ink-soft);
+  border-color: var(--ink-soft);
+  color: var(--paper);
+}
+
+.track-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.track-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.track-card__meta > button {
+  margin-left: auto;
+}
+
+.take-strip {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.take-chip {
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+}
+
+.take-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: var(--font-weight-medium);
+}
+
+.offset-input {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--ink-soft);
+}
+
+.offset-input input {
+  width: 64px;
+  min-height: 24px;
+  font-size: var(--font-size-xs);
+}
+
+/* ---- Video grid tiles -------------------------------------------------- */
+
+/* Cosmetics only — see VideoGrid.tsx for why the grid's shape and each
+   cell's position stay inline. */
+.video-grid {
+  display: grid;
+  gap: var(--space-3);
+  aspect-ratio: var(--grid-aspect);
+  width: min(100%, calc(100cqh * var(--grid-aspect)));
+}
+
+.video-grid__cell {
+  background: var(--stage);
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.video-grid__cell--live {
+  outline: 2px solid var(--record);
+  outline-offset: 2px;
+  animation: record-pulse 1.8s ease-in-out infinite;
+}
+
+.video-grid__cell video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---- Empty state (#37) ------------------------------------------------- */
+
+.empty-state {
+  max-width: 360px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--ink-soft);
+}
+
+.empty-state__icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.empty-state h2 {
+  color: var(--ink);
+  font-size: var(--font-size-md);
+}
+
+.empty-state p {
+  margin: 0;
+}
+
+/* ---- Project picker (#36) ---------------------------------------------- */
+
+.picker__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.picker__form .input-name {
+  width: 100%;
+}
+
+.picker__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.project-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.project-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  font-weight: var(--font-weight-medium);
+}
+
+.project-list li:first-child {
+  border-top: none;
+}
+
+.picker__footer {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  top: var(--space-5);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(560px, calc(100vw - 2 * var(--space-5)));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--record);
+  border-radius: var(--radius-md);
+  background: var(--record-soft);
+  color: var(--record-strong);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  box-shadow: var(--shadow-lg);
+}
+
+.toast button {
+  min-height: 26px;
+  width: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+
+.toast button:hover:not(:disabled) {
+  background: rgba(194, 59, 59, 0.12);
+  border: none;
+}
+
+/* ---- Diagnostics (inherits tokens; not redesigned per ADR 0007) -------- */
 
 .waveform-canvas {
   margin-top: var(--space-4);
@@ -237,8 +1051,8 @@ section {
 .waveform-canvas canvas {
   display: block;
   max-width: 100%;
-  border: var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
 }
 
 .waveform-canvas__legend {
@@ -252,77 +1066,11 @@ section {
   font-weight: var(--font-weight-medium);
 }
 
-.track-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.diagnostics h2,
+.diagnostics h3 {
+  margin: var(--space-4) 0 var(--space-3);
 }
 
-.track-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: var(--border);
-}
-
-.track-row__name {
-  flex: 0 0 auto;
-}
-
-.project-list {
-  list-style: none;
-  margin: var(--space-4) 0 0;
-  padding: 0;
-}
-
-.project-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: var(--border);
-  font-weight: var(--font-weight-medium);
-}
-
-/* Cosmetics only — see VideoGrid.tsx for why the grid's shape and each
-   cell's position stay inline. */
-.video-grid {
-  display: grid;
-  gap: var(--space-2);
-  /* Fit-inside, stated directly rather than left to max-width/max-height:
-     take the pane's full width, unless the height the aspect ratio then
-     implies would overflow the pane, in which case be as wide as the pane's
-     height allows. Either way the whole grid is on screen — it never runs
-     past the bottom or the right edge. --grid-aspect is set inline by
-     VideoGrid, since it depends on the cell count. */
-  aspect-ratio: var(--grid-aspect);
-  width: min(100%, calc(100cqh * var(--grid-aspect)));
-}
-
-.video-grid__cell {
-  background: #000;
-  min-width: 0;
-  min-height: 0;
-}
-
-.video-grid__cell video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  /* Cells are 16:9 but a capture device may not be — cover rather than
-     letterbox, so the grid stays a clean set of equal rectangles. */
-  object-fit: cover;
-}
-
-/* Named by role rather than size, so a later design pass can retune the
-   widths without every call site reading as a lie. */
-.input-numeric {
-  width: 72px;
-}
-
-.input-name {
-  width: 160px;
+.diagnostics h2:first-child {
+  margin-top: 0;
 }

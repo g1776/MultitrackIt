@@ -1,37 +1,43 @@
-import { useProjectStore } from "../store/useProjectStore";
-import { MonitorMixVolumeSlider } from "./controls/MonitorMixVolumeSlider";
+import { Music, Trash2, Upload } from "lucide-react";
+import { isMetronomeGuide, useProjectStore } from "../store/useProjectStore";
+import { useTransportStore } from "../store/useTransportStore";
 
-// Fixed rather than user-configurable: long enough to cover most songs, and
-// simpler than asking the user to guess a duration before they've recorded
-// anything to measure against.
-const METRONOME_GUIDE_DURATION_MS = 5 * 60 * 1000;
-
+/**
+ * Imported Guides only (ADR 0007, #33): bring in a backing track or reference
+ * audio. The Metronome — the other kind of Guide — is the toggle in the Tempo
+ * & Metronome pill, and the Guide's Monitor Mix level and on/off live in the
+ * Monitor Mix panel. A Project has one Guide, so importing replaces a
+ * Metronome and vice versa.
+ */
 export function GuideSection() {
   const guide = useProjectStore((s) => s.project?.guide ?? null);
-  const tempoBpm = useProjectStore((s) => s.project?.tempoBpm);
-  const monitorMixLevels = useProjectStore((s) => s.monitorMixLevels);
+  const metronomeOn = useProjectStore((s) => isMetronomeGuide(s.project));
   const importGuide = useProjectStore((s) => s.importGuide);
-  const generateMetronomeGuide = useProjectStore((s) => s.generateMetronomeGuide);
-  const setGuideIncludeInMonitorMix = useProjectStore((s) => s.setGuideIncludeInMonitorMix);
+  const removeGuide = useProjectStore((s) => s.removeGuide);
   const setGuideIncludeInMixdown = useProjectStore((s) => s.setGuideIncludeInMixdown);
-  const setMonitorMixLevel = useProjectStore((s) => s.setMonitorMixLevel);
 
-  // Generated at the Project's own tempo and time signature — the Project is
-  // the single source of truth for both (see `TempoControls`).
-  function handleGenerateMetronomeGuide() {
-    generateMetronomeGuide(METRONOME_GUIDE_DURATION_MS);
-  }
+  const isRecording = useTransportStore((s) => s.isRecording);
+  const isPlaying = useTransportStore((s) => s.isPlaying);
+  const leadInPhase = useTransportStore((s) => s.leadInPhase);
+  const locked = isRecording || isPlaying || leadInPhase !== null;
+
+  const importedGuide = guide && !metronomeOn ? guide : null;
 
   return (
-    <section>
-      <h3>Guide</h3>
-      <div className="panel">
-        <label>
-          Guide (backing track / click):
+    <section className="card" aria-labelledby="guide-title">
+      <h3 className="section-title" id="guide-title">
+        <Music size={14} aria-hidden /> Backing track
+      </h3>
+      <div className="guide__row">
+        {importedGuide && <span className="value">Imported Guide</span>}
+        <label className="file-button" aria-disabled={locked || undefined}>
+          <Upload size={14} aria-hidden />
+          {importedGuide ? "Replace…" : "Import audio…"}
           <input
             type="file"
             accept="audio/*"
             aria-label="Import Guide"
+            disabled={locked}
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) importGuide(URL.createObjectURL(file));
@@ -39,39 +45,24 @@ export function GuideSection() {
             }}
           />
         </label>
-        <span className="hint">or</span>
-        <button onClick={handleGenerateMetronomeGuide}>
-          Generate Metronome Guide at {tempoBpm} BPM
-        </button>
+        {importedGuide && (
+          <button type="button" className="btn--quiet btn--sm" onClick={removeGuide} disabled={locked}>
+            <Trash2 size={14} aria-hidden /> Remove
+          </button>
+        )}
       </div>
-      {guide && (
-        <div className="panel">
-          <span className="value">Guide imported</span>
-          <label>
-            <input
-              type="checkbox"
-              checked={guide.includeInMonitorMix}
-              onChange={(e) => setGuideIncludeInMonitorMix(e.target.checked)}
-              aria-label="Include Guide in Monitor Mix"
-            />
-            Include in Monitor Mix
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={guide.includeInMixdown}
-              onChange={(e) => setGuideIncludeInMixdown(e.target.checked)}
-              aria-label="Include Guide in Mixdown"
-            />
-            Include in Mixdown
-          </label>
-          <MonitorMixVolumeSlider
-            label="Guide"
-            volume={monitorMixLevels["guide"] ?? 1}
-            onChange={(level) => setMonitorMixLevel("guide", level)}
+      {importedGuide && (
+        <label style={{ marginTop: "var(--space-3)" }}>
+          <input
+            type="checkbox"
+            checked={importedGuide.includeInMixdown}
+            onChange={(e) => setGuideIncludeInMixdown(e.target.checked)}
+            aria-label="Include Guide in Mixdown"
           />
-        </div>
+          Include in playback &amp; Mixdown
+        </label>
       )}
+      {metronomeOn && <p className="hint">Importing replaces the Metronome.</p>}
     </section>
   );
 }

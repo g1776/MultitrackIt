@@ -3,6 +3,8 @@ import type { Project } from "../../src/engine/types";
 import type { ProjectSummary } from "../../src/persistence/types";
 import { createBlobUrlMediaRef, fetchBlobUrlMedia } from "../../src/adapters/mediaCodec";
 import { prepareSnapshotForSave, rehydrateSnapshot } from "../../src/persistence/projectPersistence";
+import { clampMonitorLevel } from "../../src/engine/monitorMix";
+import { clampBpm } from "../../src/ui/tempoControls";
 import { engine, storage } from "./engine";
 import { useTransportStore } from "./useTransportStore";
 
@@ -21,12 +23,73 @@ interface ProjectState {
   renameTrack: (trackId: string, name: string) => void;
   selectTake: (trackId: string, takeId: string) => void;
   importGuide: (mediaRef: string) => void;
-  generateMetronomeGuide: (durationMs: number) => void;
+  /** Removes an imported Guide. (The Metronome is removed with `setMetronomeEnabled(false)`.) */
+  removeGuide: () => void;
+  /** Changes tempo/time signature; while the Metronome is on, it silently follows (debounced). */
+  setTempo: (changes: { bpm?: number; beatsPerBar?: number }) => void;
+  /** The Metronome toggle: on generates a Metronome Guide at the Project's tempo, off removes it. */
+  setMetronomeEnabled: (enabled: boolean) => void;
   setGuideIncludeInMonitorMix: (include: boolean) => void;
   setGuideIncludeInMixdown: (include: boolean) => void;
   setMonitorMixLevel: (targetId: string, level: number) => void;
   setTrackMuteSolo: (trackId: string, changes: { mute?: boolean; solo?: boolean }) => void;
   setTakeOffset: (takeId: string, offsetMs: number) => Promise<void>;
+  clearError: () => void;
+  /** Leaves the open Project for the home screen. Unsaved changes are discarded — callers confirm first. */
+  closeProject: () => Promise<void>;
+}
+
+// Fixed rather than user-configurable: long enough to cover most songs, and
+// simpler than asking the user to guess a duration before they've recorded
+// anything to measure against.
+const METRONOME_GUIDE_DURATION_MS = 5 * 60 * 1000;
+
+// Tempo changes arrive in bursts (a held stepper, a drag-scrub), and each
+// Metronome regeneration renders minutes of audio — so a burst regenerates
+// once, after it settles, rather than once per BPM it passes through.
+const METRONOME_REGENERATE_DEBOUNCE_MS = 250;
+let pendingMetronomeRegenerate: ReturnType<typeof setTimeout> | undefined;
+
+/** True when the Project's Guide is a generated Metronome rather than imported audio (ADR 0006). */
+export function isMetronomeGuide(project: Project | null): boolean {
+  return Boolean(project?.guide?.metronomeSchedule);
+}
+
+/**
+ * Regenerates the Metronome Guide at the Project's current tempo, keeping the
+ * old Guide's Monitor Mix / Mixdown flags (a fresh Guide would otherwise reset
+ * them) and releasing the old Guide's audio. Success is deliberately silent
+ * (ADR 0007): only a failure surfaces, through `error`.
+ */
+function regenerateMetronome(set: (partial: Partial<ProjectState>) => void): void {
+  clearTimeout(pendingMetronomeRegenerate);
+  pendingMetronomeRegenerate = undefined;
+  const previous = engine.getActiveProject()?.guide ?? null;
+  set({ error: null });
+  try {
+    const guide = engine.generateMetronomeGuide({ durationMs: METRONOME_GUIDE_DURATION_MS });
+    if (previous) {
+      guide.includeInMonitorMix = previous.includeInMonitorMix;
+      guide.includeInMixdown = previous.includeInMixdown;
+    }
+  } catch (e) {
+    set({ error: `Couldn't update the Metronome: ${(e as Error).message}` });
+    return;
+  }
+  if (previous?.metronomeSchedule && previous.mediaRef.startsWith("blob:")) {
+    URL.revokeObjectURL(previous.mediaRef);
+  }
+  set({ project: snapshotProject(engine.getActiveProject()) });
+}
+
+/**
+ * Runs a debounced Metronome regeneration now, if one is waiting. Called
+ * before anything starts a recording or playback, so a tempo change made
+ * just beforehand is never played against a stale click.
+ */
+export function flushPendingMetronomeRegenerate(): void {
+  if (pendingMetronomeRegenerate === undefined) return;
+  regenerateMetronome(useProjectStore.setState);
 }
 
 // The engine mutates its Project (and Track array) in place, so a shallow
@@ -124,10 +187,46 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   selectTake: (trackId, takeId) => guarded(set, () => engine.selectTake(trackId, takeId)),
 
-  importGuide: (mediaRef) => guarded(set, () => engine.importGuide(mediaRef)),
+  importGuide: (mediaRef) => {
+    clearTimeout(pendingMetronomeRegenerate);
+    pendingMetronomeRegenerate = undefined;
+    guarded(set, () => engine.importGuide(mediaRef));
+  },
 
-  generateMetronomeGuide: (durationMs) =>
-    guarded(set, () => engine.generateMetronomeGuide({ durationMs })),
+  removeGuide: () => guarded(set, () => engine.clearGuide()),
+
+  setTempo: (changes) => {
+    const project = get().project;
+    if (!project) return;
+    const next = {
+      bpm: changes.bpm === undefined ? undefined : clampBpm(changes.bpm, project.tempoBpm),
+      beatsPerBar: changes.beatsPerBar,
+    };
+    if (next.bpm === project.tempoBpm) next.bpm = undefined;
+    if (next.beatsPerBar === project.beatsPerBar) next.beatsPerBar = undefined;
+    if (next.bpm === undefined && next.beatsPerBar === undefined) return;
+
+    guarded(set, () => engine.setTempo(next));
+    if (!isMetronomeGuide(engine.getActiveProject())) return;
+    clearTimeout(pendingMetronomeRegenerate);
+    pendingMetronomeRegenerate = setTimeout(
+      () => regenerateMetronome(set),
+      METRONOME_REGENERATE_DEBOUNCE_MS
+    );
+  },
+
+  setMetronomeEnabled: (enabled) => {
+    if (enabled) {
+      regenerateMetronome(set);
+      return;
+    }
+    clearTimeout(pendingMetronomeRegenerate);
+    pendingMetronomeRegenerate = undefined;
+    const guide = engine.getActiveProject()?.guide;
+    if (!guide?.metronomeSchedule) return;
+    guarded(set, () => engine.clearGuide());
+    if (guide.mediaRef.startsWith("blob:")) URL.revokeObjectURL(guide.mediaRef);
+  },
 
   setGuideIncludeInMonitorMix: (include) =>
     guarded(set, () => engine.setGuideIncludeInMonitorMix(include)),
@@ -136,8 +235,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     guarded(set, () => engine.setGuideIncludeInMixdown(include)),
 
   setMonitorMixLevel: (targetId, level) => {
-    engine.setMonitorMixLevel(targetId, level);
-    set((state) => ({ monitorMixLevels: { ...state.monitorMixLevels, [targetId]: level } }));
+    const clamped = clampMonitorLevel(level);
+    engine.setMonitorMixLevel(targetId, clamped);
+    set((state) => ({ monitorMixLevels: { ...state.monitorMixLevels, [targetId]: clamped } }));
   },
 
   setTrackMuteSolo: (trackId, changes) =>
@@ -151,5 +251,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     } catch (e) {
       set({ error: (e as Error).message });
     }
+  },
+
+  clearError: () => set({ error: null }),
+
+  closeProject: async () => {
+    clearTimeout(pendingMetronomeRegenerate);
+    pendingMetronomeRegenerate = undefined;
+    try {
+      if (engine.getStatus() !== "idle") await engine.stop();
+    } catch {
+      // Leaving anyway — a failed stop shouldn't trap the user in the Project.
+    }
+    useTransportStore.getState().reset();
+    set({ project: null, monitorMixLevels: {}, error: null });
+    await get().refreshSavedProjects();
   },
 }));
