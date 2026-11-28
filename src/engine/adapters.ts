@@ -78,6 +78,12 @@ export interface PlaybackScheduleEntry {
   mediaRef: string;
   /** Milliseconds from the start of playback that this Take should begin at. */
   startAtMs: number;
+  /**
+   * How far into the Take's media playback should begin, in milliseconds.
+   * Absent or 0 plays it from its start; set only when playback begins
+   * partway through the Take (a seek), in which case `startAtMs` is 0.
+   */
+  mediaStartMs?: number;
   volume: number;
   muted: boolean;
 }
@@ -140,6 +146,8 @@ export interface AudioGraphScheduleEntry {
   mediaRef: string;
   /** `AudioContext.currentTime`-relative time (seconds) this Take/Guide should start at. */
   contextStartTime: number;
+  /** Seconds into the media playback begins at (0 unless seeking). */
+  mediaStartTime: number;
   volume: number;
   muted: boolean;
 }

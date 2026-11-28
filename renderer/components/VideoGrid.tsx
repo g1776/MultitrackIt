@@ -65,12 +65,18 @@ export function VideoGrid({ tracks }: { tracks: Track[] }) {
     // independent, un-anchored timer.
     if (!handle) return;
 
+    // A seeked composite playback began partway into the schedule: a cell
+    // not yet due keeps its place (sooner by the seek), one already under way
+    // starts now, that far into its video — the same re-basing the audio got.
+    const seekMs = isRecording ? 0 : engine.getActivePlaybackSeekMs();
+
     const timers = gridLayout
       .filter((cell) => cell.trackId !== recordingTrackId)
       .map((cell) => {
         const video = gridVideoRefs.current.get(cell.trackId);
-        const delayMs = playbackAdapter.getScheduledStartDelayMs(handle, cell.startAtMs);
+        const delayMs = playbackAdapter.getScheduledStartDelayMs(handle, Math.max(0, cell.startAtMs - seekMs));
         if (!video || delayMs === undefined) return undefined;
+        video.currentTime = Math.max(0, seekMs - cell.startAtMs) / 1000;
         return setTimeout(() => void video.play(), delayMs);
       });
 

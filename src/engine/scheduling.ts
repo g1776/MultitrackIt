@@ -53,10 +53,29 @@ export function computePlaybackSchedule(inputs: ScheduleInput[]): PlaybackSchedu
  * and `computeGridLayout` so the visible grid and the audio it accompanies
  * are always normalized against the same zero point.
  */
-function offsetShiftMs(offsetsMs: number[]): number {
+export function offsetShiftMs(offsetsMs: number[]): number {
   if (offsetsMs.length === 0) return 0;
   const earliestOffsetMs = Math.min(...offsetsMs);
   return earliestOffsetMs < 0 ? -earliestOffsetMs : 0;
+}
+
+/**
+ * Re-bases a schedule so playback begins `fromMs` into it: an entry that
+ * hasn't started by then keeps its place, `fromMs` sooner; one already
+ * under way starts immediately, that far into its media. Relative timing
+ * between entries is untouched, so sync is unaffected. Pure, like the rest
+ * of this file: the adapter just plays what it is given.
+ */
+export function seekSchedule(schedule: PlaybackSchedule, fromMs: number): PlaybackSchedule {
+  if (!(fromMs > 0)) return schedule;
+  return {
+    entries: schedule.entries.map((entry) => {
+      const intoEntryMs = fromMs - entry.startAtMs;
+      return intoEntryMs > 0
+        ? { ...entry, startAtMs: 0, mediaStartMs: (entry.mediaStartMs ?? 0) + intoEntryMs }
+        : { ...entry, startAtMs: -intoEntryMs };
+    }),
+  };
 }
 
 /**
@@ -246,6 +265,7 @@ export function computeAudioGraphSchedule(
     takeId: entry.takeId,
     mediaRef: entry.mediaRef,
     contextStartTime: referenceTime + entry.startAtMs / 1000,
+    mediaStartTime: (entry.mediaStartMs ?? 0) / 1000,
     volume: entry.volume,
     muted: entry.muted,
   }));

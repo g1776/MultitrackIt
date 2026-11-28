@@ -12,7 +12,13 @@ import type {
   ScheduledEntryRecord,
 } from "./events";
 import type { EngineStatus, Guide, Project, Take, TakeId, Track, TrackId } from "./types";
-import { buildCompositeSchedule, buildMixUpdates, buildMonitorMixSchedule } from "./scheduling";
+import {
+  buildCompositeSchedule,
+  buildMixUpdates,
+  buildMonitorMixSchedule,
+  offsetShiftMs,
+  seekSchedule,
+} from "./scheduling";
 import { computeCountIn, type CountInPlan } from "./countIn";
 import { computeMetronomeClicks, type MetronomeParams } from "./metronome";
 import { applyMasterLevel, clampMonitorLevel, MASTER_MONITOR_TARGET } from "./monitorMix";
@@ -124,6 +130,7 @@ export class RecordingEngine {
   private activeCaptureHandle: CaptureHandle | null = null;
   private activeCaptureTrackId: TrackId | null = null;
   private activePlaybackHandle: PlaybackHandle | null = null;
+  private activePlaybackSeekMs = 0;
   private activeMonitorPlaybackHandle: PlaybackHandle | null = null;
   private statusListeners = new Set<(status: EngineStatus) => void>();
   private armed = false;
@@ -749,15 +756,40 @@ export class RecordingEngine {
     ]);
   }
 
-  async play(): Promise<void> {
+  /**
+   * Plays every selected Take together. `fromMs` starts partway into the
+   * Project timeline (a seek) instead of at its start; Takes already under
+   * way then begin that far into their media, in sync.
+   */
+  async play(fromMs = 0): Promise<void> {
     if (this.status !== "idle") {
       throw new Error(`Cannot start playback while ${this.status}`);
     }
     const project = this.requireProject();
-    const schedule = buildCompositeSchedule(project.tracks, project.guide, this.effectiveMonitorMix());
+    const full = buildCompositeSchedule(project.tracks, project.guide, this.effectiveMonitorMix());
+    // A schedule is normalized so its earliest Take starts at 0 (see
+    // `computePlaybackSchedule`); a position on the Project timeline is
+    // therefore that far further into the schedule.
+    const shiftMs = offsetShiftMs([
+      ...project.tracks.flatMap((t) => t.takes.filter((x) => x.id === t.selectedTakeId).map((x) => x.offsetMs)),
+      ...(project.guide ? [0] : []),
+    ]);
+    const seekScheduleMs = Math.max(0, fromMs) + shiftMs;
+    const schedule = seekSchedule(full, Math.max(0, fromMs) > 0 ? seekScheduleMs : 0);
 
     this.activePlaybackHandle = await this.startPlayback("composite", schedule);
+    this.activePlaybackSeekMs = Math.max(0, fromMs) > 0 ? seekScheduleMs : 0;
     this.setStatus("playing");
+  }
+
+  /**
+   * Where in the active composite schedule (the same normalized units as a
+   * `startAtMs`) playback began: 0 unless it was started with a seek. Callers
+   * driving their own media in step with the audio (the video grid) re-base
+   * their start times against it.
+   */
+  getActivePlaybackSeekMs(): number {
+    return this.activePlaybackHandle ? this.activePlaybackSeekMs : 0;
   }
 
   async stop(): Promise<void> {

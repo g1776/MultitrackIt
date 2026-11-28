@@ -11,6 +11,7 @@ import { VideoGrid } from "./components/VideoGrid";
 import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
+import { useSpacebarPlay } from "./useSpacebarPlay";
 import { subscribeToAppMenu } from "./menu/appMenu";
 import { subscribeToWindowClose } from "./menu/unsavedChanges";
 
@@ -38,6 +39,9 @@ export function App() {
 
   // Asks before the window closes on unsaved changes — Electron only.
   useEffect(() => subscribeToWindowClose(), []);
+
+  // Space plays/stops from the cursor.
+  useSpacebarPlay();
 
   // The window title names the open Project and marks unsaved changes, as
   // desktop document apps do.

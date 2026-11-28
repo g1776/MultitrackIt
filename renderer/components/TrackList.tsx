@@ -3,6 +3,7 @@ import type { Track } from "../../src/engine/types";
 import { useProjectStore } from "../store/useProjectStore";
 import { TrackCard } from "./TrackCard";
 import { loadTakeWaveform } from "./useTakeWaveform";
+import { useTransportStore } from "../store/useTransportStore";
 import { usePlayClock } from "./usePlayClock";
 
 const MIN_TIMELINE_MS = 5000;
@@ -41,21 +42,22 @@ function useTimelineMs(tracks: Track[]): number {
   return timelineMs;
 }
 
-/** Moves the playhead element while playing or recording. */
+/** Positions the playhead: moving while playing or recording, at the cursor otherwise. */
 function usePlayhead(timelineMs: number) {
   const ref = useRef<HTMLDivElement>(null);
   const timelineRef = useRef(timelineMs);
   timelineRef.current = timelineMs;
 
-  usePlayClock((elapsedMs) => {
+  usePlayClock((positionMs, running) => {
     const el = ref.current;
     if (!el) return;
-    if (elapsedMs === null) {
+    // At rest the playhead only shows once the cursor has been moved.
+    if (!running && positionMs === 0) {
       el.style.display = "none";
       return;
     }
     el.style.display = "block";
-    el.style.left = `${Math.min(1, elapsedMs / timelineRef.current) * 100}%`;
+    el.style.left = `${Math.min(1, positionMs / timelineRef.current) * 100}%`;
   });
 
   return ref;
@@ -66,6 +68,8 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
   const tempoBpm = useProjectStore((s) => s.project?.tempoBpm ?? 100);
   const beatsPerBar = useProjectStore((s) => s.project?.beatsPerBar ?? 4);
   const playheadRef = usePlayhead(timelineMs);
+  const seek = useTransportStore((s) => s.seek);
+  const canSeek = useTransportStore((s) => !s.isRecording && s.leadInPhase === null);
 
   const barMs = (beatsPerBar * 60000) / tempoBpm;
   const barCount = Math.floor(timelineMs / barMs) + 1;
@@ -76,7 +80,16 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
     <div className="timeline">
       <div className="ruler">
         <div className="ruler__head" />
-        <div className="ruler__scale">
+        <div
+          className={`ruler__scale${canSeek ? " ruler__scale--seekable" : ""}`}
+          title={canSeek ? "Click to move the playhead" : undefined}
+          onPointerDown={(e) => {
+            if (!canSeek) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            void seek(fraction * timelineMs);
+          }}
+        >
           {bars
             .filter((i) => i % labelStride === 0)
             .map((i) => (

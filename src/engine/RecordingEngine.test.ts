@@ -179,6 +179,48 @@ describe("RecordingEngine", () => {
   });
 
   describe("play", () => {
+    it("starts partway in when given a seek position, reporting where it began", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+      const take = engine.getActiveProject()!.tracks[0].takes[0];
+
+      await engine.play(1500);
+
+      const entry = playback.playedSchedules[0].entries[0];
+      expect(entry.takeId).toBe(take.id);
+      expect(entry.startAtMs).toBe(0);
+      expect(entry.mediaStartMs).toBe(1500);
+      expect(engine.getActivePlaybackSeekMs()).toBe(1500);
+    });
+
+    it("reports a seek of 0 when not seeking, and again once stopped", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+
+      await engine.play();
+      expect(engine.getActivePlaybackSeekMs()).toBe(0);
+
+      await engine.stop();
+      expect(engine.getActivePlaybackSeekMs()).toBe(0);
+    });
+
+    it("treats a seek position as Project-timeline time even when a negative Offset shifts the schedule", async () => {
+      engine.createProject("My Song");
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+      const take = engine.getActiveProject()!.tracks[0].takes[0];
+      await engine.setTakeOffset(take.id, -200);
+
+      await engine.play(1000);
+
+      // Timeline 1000ms is 1200ms into a schedule shifted forward by 200ms;
+      // the Take began at schedule 0, so playback is 1200ms into its media.
+      expect(playback.playedSchedules[0].entries[0].mediaStartMs).toBe(1200);
+      expect(engine.getActivePlaybackSeekMs()).toBe(1200);
+    });
+
     it("plays back a Track's selected Take (audio+video together)", async () => {
       engine.createProject("My Song");
       await engine.recordTake(undefined);

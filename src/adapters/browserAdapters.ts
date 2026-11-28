@@ -421,7 +421,9 @@ export class BrowserPlaybackAdapter implements PlaybackAdapter {
       // explicitly so every entry that needed clamping starts together,
       // at the same "now", rather than at whatever moment each one
       // individually reached this line.
-      source.start(Math.max(entry.contextStartTime, audioContext.currentTime));
+      // `mediaStartTime` is non-zero only when seeking into a Take already
+      // under way; a source asked to start past its buffer just stays silent.
+      source.start(Math.max(entry.contextStartTime, audioContext.currentTime), entry.mediaStartTime);
       sourceNodesByTakeId.set(entry.takeId, source);
 
       // The <video> element only supplies visual frames for the grid, muted
@@ -431,6 +433,7 @@ export class BrowserPlaybackAdapter implements PlaybackAdapter {
       const video = document.createElement("video");
       video.src = entry.mediaRef;
       video.muted = true;
+      if (entry.mediaStartTime > 0) video.currentTime = entry.mediaStartTime;
       elements.push(video);
 
       const delayMs = Math.max(0, (entry.contextStartTime - audioContext.currentTime) * 1000);

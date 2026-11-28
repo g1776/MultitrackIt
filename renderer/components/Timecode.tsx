@@ -8,14 +8,14 @@ function format(ms: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${totalTenths % 10}`;
 }
 
-/** Elapsed time since play/record began, in a monospace readout beside the transport. */
+/** Position on the Project timeline (the cursor when idle), in a monospace readout beside the transport. */
 export function Timecode() {
   const ref = useRef<HTMLSpanElement>(null);
-  usePlayClock((elapsedMs) => {
-    if (ref.current) ref.current.textContent = format(elapsedMs ?? 0);
+  usePlayClock((positionMs) => {
+    if (ref.current) ref.current.textContent = format(positionMs);
   });
   return (
-    <span className="timecode" ref={ref} title="Elapsed time" aria-label="Elapsed time">
+    <span className="timecode" ref={ref} title="Position" aria-label="Position">
       00:00.0
     </span>
   );

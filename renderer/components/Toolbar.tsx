@@ -9,6 +9,7 @@ import { TempoMetronome } from "./TempoMetronome";
 import { MonitorMixPanel } from "./MonitorMixPanel";
 import { GuideSection } from "./GuideSection";
 import { Timecode } from "./Timecode";
+import { ReturnToStartIcon } from "./controls/ReturnToStartIcon";
 
 /**
  * The thin top bar: Project title and save on the left, tempo and the
@@ -39,6 +40,7 @@ export function Toolbar({
   const recordToggle = useTransportStore((s) => s.recordToggle);
   const playToggle = useTransportStore((s) => s.playToggle);
   const armToggle = useTransportStore((s) => s.armToggle);
+  const seek = useTransportStore((s) => s.seek);
 
   const busy = leadInPhase !== null || isRecording || isPlaying;
   const recordingNewTrack = isRecording && recordingTrackId === undefined;
@@ -137,6 +139,18 @@ export function Toolbar({
           >
             {recordingNewTrack ? <Square size={13} aria-hidden fill="currentColor" /> : <Circle size={14} aria-hidden fill="currentColor" />}
           </button>
+          {hasAnyRecordedTake && (
+            <button
+              type="button"
+              className="transport__btn"
+              onClick={() => void seek(0)}
+              disabled={isRecording || leadInPhase !== null}
+              aria-label="Return to start"
+              title="Return to start"
+            >
+              <ReturnToStartIcon size={15} />
+            </button>
+          )}
           {hasAnyRecordedTake && (
             <button
               type="button"

@@ -48,4 +48,21 @@ latency correction is visible.
 - Update: a divider between the stage and the lanes resizes the lanes panel
   (drag, arrow keys, double-click to reset); the height is remembered in
   `localStorage`. Until dragged, the panel sizes to its lanes, capped at 38vh.
-- Not done: click-to-seek, per-lane Monitor Mix level.
+- Update: clicking the ruler moves a cursor (the timecode and playhead show
+  it at rest) and "Play all" starts from there; clicking while playing
+  restarts from the new spot. Seeking is engine-level, not UI-only:
+  `play(fromMs)` re-bases the composite schedule (`seekSchedule`), so Takes
+  already under way start immediately that far into their media, and the
+  video grid is re-based the same way. A position is Project-timeline time;
+  the engine converts it for the schedule's normalizing shift (negative
+  Offsets). Seeking is ignored while recording or in the lead-in, and
+  recording still starts at the timeline's zero.
+- Spacebar plays/stops from the cursor anywhere in an open Project
+  (`useSpacebarPlay`), except where Space already has a job: text fields,
+  focused buttons, faders. Without it Space scrolled the page.
+- A "return to start" button (two triangles and a bar) sits beside play: it
+  moves the cursor to 0, and while playing restarts from there.
+- Known limit: a `<video>` element seeks to the nearest keyframe it can, so a
+  seek can leave the grid's picture a fraction of a second off the audio; the
+  audio, which is sample-scheduled, is exact.
+- Not done: per-lane Monitor Mix level.

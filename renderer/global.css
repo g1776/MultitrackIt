@@ -1332,7 +1332,16 @@ section {
   overflow: hidden;
 }
 
+.ruler__scale--seekable {
+  cursor: pointer;
+}
+
+.ruler__scale--seekable:hover {
+  background: var(--paper-deep);
+}
+
 .ruler__label {
+  pointer-events: none;
   position: absolute;
   top: 0;
   height: 100%;

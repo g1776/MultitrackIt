@@ -32,7 +32,19 @@ interface TransportState {
   countInClicks: MetronomeClick[];
   recordingTrackId: string | undefined;
   livePreviewTrackId: string | undefined;
+  /**
+   * Where on the Project timeline "Play all" starts, in ms: set by clicking
+   * the ruler, 0 otherwise. Stays put after playback stops, as in a DAW.
+   */
+  cursorMs: number;
 
+  /**
+   * Moves the cursor to `ms`. Idle, that only repositions where the next
+   * play starts; while playing it restarts playback from there. Ignored
+   * while recording or in the lead-in, which run against the timeline's
+   * start.
+   */
+  seek: (ms: number) => Promise<void>;
   /** Arms the capture device if unarmed, or releases it if armed — an explicit act, not a preference (ADR 0005). */
   armToggle: () => Promise<void>;
   recordToggle: (trackId?: string) => Promise<void>;
@@ -48,6 +60,17 @@ export const useTransportStore = create<TransportState>((set, get) => ({
   countInClicks: [],
   recordingTrackId: undefined,
   livePreviewTrackId: undefined,
+  cursorMs: 0,
+
+  seek: async (ms) => {
+    const { isRecording, leadInPhase, isPlaying } = get();
+    if (isRecording || leadInPhase !== null) return;
+    set({ cursorMs: Math.max(0, ms) });
+    if (isPlaying) {
+      await get().playToggle(); // stop...
+      await get().playToggle(); // ...and start again from the new cursor
+    }
+  },
 
   armToggle: async () => {
     useProjectStore.setState({ error: null });
@@ -92,7 +115,7 @@ export const useTransportStore = create<TransportState>((set, get) => ({
         set({ isPlaying: false });
       } else {
         flushPendingMetronomeRegenerate();
-        await engine.play();
+        await engine.play(get().cursorMs);
         set({ isPlaying: true });
       }
     } catch (e) {
@@ -109,6 +132,7 @@ export const useTransportStore = create<TransportState>((set, get) => ({
       countInClicks: [],
       recordingTrackId: undefined,
       livePreviewTrackId: undefined,
+      cursorMs: 0,
     }),
 }));
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  seekSchedule,
   computePlaybackSchedule,
   selectAudibleTracks,
   buildMonitorMixSchedule,
@@ -407,8 +408,8 @@ describe("computeAudioGraphSchedule", () => {
     };
     const graphSchedule = computeAudioGraphSchedule(schedule, 5);
     expect(graphSchedule.entries).toEqual([
-      { takeId: "t1", mediaRef: "m1", contextStartTime: 5, volume: 1, muted: false },
-      { takeId: "t2", mediaRef: "m2", contextStartTime: 5.25, volume: 0.5, muted: true },
+      { takeId: "t1", mediaRef: "m1", contextStartTime: 5, mediaStartTime: 0, volume: 1, muted: false },
+      { takeId: "t2", mediaRef: "m2", contextStartTime: 5.25, mediaStartTime: 0, volume: 0.5, muted: true },
     ]);
   });
 
@@ -417,6 +418,49 @@ describe("computeAudioGraphSchedule", () => {
       entries: [{ takeId: "t1", mediaRef: "m1", startAtMs: 0, volume: 1, muted: false }],
     };
     expect(computeAudioGraphSchedule(schedule, 42).videoAnchorTime).toBe(42);
+  });
+});
+
+describe("seekSchedule", () => {
+  const entry = (takeId: string, startAtMs: number) => ({
+    takeId,
+    mediaRef: `m-${takeId}`,
+    startAtMs,
+    volume: 1,
+    muted: false,
+  });
+
+  it("returns the schedule unchanged for a seek of 0", () => {
+    const schedule = { entries: [entry("a", 0), entry("b", 500)] };
+    expect(seekSchedule(schedule, 0)).toBe(schedule);
+  });
+
+  it("starts an entry already under way immediately, that far into its media", () => {
+    const { entries } = seekSchedule({ entries: [entry("a", 0), entry("b", 400)] }, 1000);
+    expect(entries[0]).toMatchObject({ startAtMs: 0, mediaStartMs: 1000 });
+    expect(entries[1]).toMatchObject({ startAtMs: 0, mediaStartMs: 600 });
+  });
+
+  it("keeps an entry that hasn't started yet, sooner by the seek, from the start of its media", () => {
+    const { entries } = seekSchedule({ entries: [entry("a", 0), entry("late", 3000)] }, 1000);
+    expect(entries[1].startAtMs).toBe(2000);
+    expect(entries[1].mediaStartMs).toBeUndefined();
+  });
+
+  it("preserves the relative timing between entries", () => {
+    const before = { entries: [entry("a", 200), entry("b", 900)] };
+    const after = seekSchedule(before, 100);
+    expect(after.entries[1].startAtMs - after.entries[0].startAtMs).toBe(700);
+  });
+});
+
+describe("computeAudioGraphSchedule seeking", () => {
+  it("carries an entry's mediaStartMs through as mediaStartTime in seconds", () => {
+    const graph = computeAudioGraphSchedule(
+      { entries: [{ takeId: "t", mediaRef: "m", startAtMs: 0, mediaStartMs: 1500, volume: 1, muted: false }] },
+      2
+    );
+    expect(graph.entries[0].mediaStartTime).toBe(1.5);
   });
 });
 
