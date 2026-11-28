@@ -1448,3 +1448,70 @@ section {
   border-radius: 50%;
   background: var(--record);
 }
+
+/* ---- Devices popover ------------------------------------------------------ */
+
+.devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.devices__row {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.devices__label {
+  color: var(--ink-soft);
+  font-size: var(--font-size-sm);
+}
+
+.devices__row select {
+  min-width: 0;
+  width: 100%;
+}
+
+.devices__test {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: calc(78px + var(--space-2));
+}
+
+.devices__test button {
+  flex-shrink: 0;
+}
+
+.devices__hint,
+.devices__error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--ink-faint);
+}
+
+.devices__error {
+  color: var(--record, #e5484d);
+}
+
+.meter {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--paper-sunken);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.meter__fill {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 60ms linear;
+}
+
+.meter__fill[data-hot="true"] {
+  background: var(--record, #e5484d);
+}

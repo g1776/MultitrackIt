@@ -1,4 +1,5 @@
 import type { CaptureAdapter, CaptureHandle } from "../engine/adapters";
+import { deviceConstraint } from "./deviceSelection";
 
 interface ActiveCapture extends CaptureHandle {
   recorder: MediaRecorder;
@@ -88,7 +89,12 @@ export class MicCaptureAdapter implements CaptureAdapter {
 export async function openMicStream(): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false },
+      audio: {
+        echoCancellation: false,
+        autoGainControl: false,
+        noiseSuppression: false,
+        ...deviceConstraint("mic"),
+      },
     });
   } catch (error) {
     if ((error as Error)?.name !== "OverconstrainedError") throw error;

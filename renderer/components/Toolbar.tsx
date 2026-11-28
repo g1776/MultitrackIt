@@ -1,4 +1,5 @@
-import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Headphones, Music, Pause, Play, Save, Square } from "lucide-react";
+import { AudioDevicesPanel } from "./AudioDevicesPanel";
+import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Headphones, Mic, Music, Pause, Play, Save, Square } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
@@ -94,6 +95,18 @@ export function Toolbar({
 
       <div className="topbar__group topbar__group--center">
         <MetronomeToggle />
+        <Popover
+          label="Audio and video devices"
+          title="Microphone, camera and speaker — with a quick test"
+          trigger={
+            <>
+              <Mic size={14} aria-hidden /> Devices
+            </>
+          }
+          width={340}
+        >
+          <AudioDevicesPanel />
+        </Popover>
         <Popover
           label="Monitor Mix"
           title="Monitor Mix — what you hear while recording"

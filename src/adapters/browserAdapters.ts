@@ -8,6 +8,7 @@ import type {
 } from "../engine/adapters";
 import { computeAudioGraphSchedule } from "../engine/scheduling";
 import type { AudioClockSession, AudioProcessingState } from "../diagnostics/types";
+import { deviceConstraint, getSelectedDevice } from "./deviceSelection";
 import {
   UNPROCESSED_AUDIO_CONSTRAINTS,
   describeAudioProcessing,
@@ -157,6 +158,10 @@ export class BrowserCaptureAdapter implements CaptureAdapter {
   }
 }
 
+function hasSelectedCamera(): boolean {
+  return getSelectedDevice("camera") !== undefined;
+}
+
 /**
  * Opens a capture stream asking for unprocessed audio, falling back to the
  * browser's defaults if the device refuses the constrained request outright.
@@ -173,13 +178,15 @@ export async function openUnprocessedStream(): Promise<{
 }> {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { ...UNPROCESSED_AUDIO_CONSTRAINTS },
-      video: true,
+      audio: { ...UNPROCESSED_AUDIO_CONSTRAINTS, ...deviceConstraint("mic") },
+      video: hasSelectedCamera() ? { ...deviceConstraint("camera") } : true,
     });
     return { stream, constraintsRequested: true };
   } catch (error) {
     // A permission denial must still reject: only an unsatisfiable constraint
-    // is worth retrying, and retrying a refusal would just prompt twice.
+    // is worth retrying, and retrying a refusal would just prompt twice. A
+    // saved device that has since been unplugged is unsatisfiable too, and
+    // falls back to the system defaults here.
     if ((error as Error)?.name !== "OverconstrainedError") throw error;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
     return { stream, constraintsRequested: false };
@@ -345,6 +352,8 @@ export class BrowserPlaybackAdapter implements PlaybackAdapter {
   getAudioContext(): AudioContext {
     if (!this.audioContext) {
       this.audioContext = new AudioContext();
+      const sinkId = getSelectedDevice("speaker");
+      if (sinkId) void this.applySink(sinkId);
       this.audioClockSession = {
         sessionId: `audio-clock-${Date.now().toString(36)}-${Math.random()
           .toString(36)
@@ -353,6 +362,26 @@ export class BrowserPlaybackAdapter implements PlaybackAdapter {
       };
     }
     return this.audioContext;
+  }
+
+  /**
+   * Routes everything this adapter plays (Takes, Guide, Count-in, tests) to
+   * the given output device, immediately — playback in progress moves too.
+   * Undefined returns to the system default. Falls back to the default if the
+   * device is gone.
+   */
+  async setOutputDevice(sinkId: string | undefined): Promise<void> {
+    await this.applySink(sinkId ?? "");
+  }
+
+  private async applySink(sinkId: string): Promise<void> {
+    const ctx = this.getAudioContext() as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (!ctx.setSinkId) return;
+    try {
+      await ctx.setSinkId(sinkId);
+    } catch {
+      await ctx.setSinkId("").catch(() => undefined);
+    }
   }
 
   /**
