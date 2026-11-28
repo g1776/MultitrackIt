@@ -1,54 +1,60 @@
 /*
- * The app's visual system (ADR 0007, #32): a warm cream/paper base, one
- * deep teal accent for primary actions and active states, and recording-red
- * reserved exclusively for armed/recording state. Replaces the #14
- * legibility pass, carrying over its type and spacing scales.
+ * The app's visual system (ADR 0010, supersedes the palette in ADR 0007): a
+ * dark, neutral-cool surface scale like pro video/audio tools, so footage and
+ * waveforms carry the colour. One teal accent for primary actions and active
+ * state, and recording-red reserved exclusively for armed/recording state.
+ * Tight geometry: 28px controls, small radii, 13px UI text.
  *
  * Components consume these tokens by name; nothing below the token block
  * should introduce a raw colour. Still one file: the app is small enough
  * that a single stylesheet stays easier to scan than per-component CSS.
+ *
+ * Token names keep their old `paper`/`ink` spelling to avoid a rename across
+ * every rule; read `paper` as "surface" and `ink` as "text".
  */
 
 :root {
-  /* ---- Colour ---------------------------------------------------------- */
-  --paper: #faf6ee;          /* app background */
-  --paper-raised: #ffffff;   /* cards, panels */
-  --paper-sunken: #f1ead9;   /* wells, inactive controls, fader tracks */
-  --paper-deep: #e8e0cc;     /* Guide fader track */
-  --ink: #2b2620;            /* primary text, Master fader */
-  --ink-soft: #6b6255;       /* secondary text */
-  --ink-faint: #9a9081;      /* placeholders, disabled */
-  --line: #e2d8c3;           /* borders, dividers */
-  --line-strong: #c9bd9c;
+  color-scheme: dark;
 
-  --accent: #1f5f4f;         /* primary actions, active (non-recording) state */
-  --accent-strong: #17473a;
-  --accent-soft: #d9e8e2;
+  /* ---- Colour ---------------------------------------------------------- */
+  --paper: #121316;          /* app background */
+  --paper-raised: #1b1d21;   /* panels, top bar, lanes, popovers */
+  --paper-sunken: #0d0e10;   /* wells, waveform lanes, fader tracks */
+  --paper-deep: #26292f;     /* Guide fader track, hover surfaces */
+  --ink: #e6e8eb;            /* primary text, Master fader */
+  --ink-soft: #9aa0a9;       /* secondary text */
+  --ink-faint: #666c76;      /* placeholders, disabled */
+  --line: #2a2d33;           /* borders, dividers */
+  --line-strong: #3b3f47;
+
+  --accent: #23907a;         /* primary actions, active (non-recording) state */
+  --accent-strong: #3cc4a5;  /* hover on primary; accent text on dark */
+  --accent-soft: rgba(60, 196, 165, 0.14);
   --on-accent: #ffffff;
 
   /* Reserved for armed/recording state only — never reuse for anything else. */
-  --record: #c23b3b;
-  --record-strong: #a32f2f;
-  --record-soft: #f6d9d9;
-  --record-glow: rgba(194, 59, 59, 0.35);
+  --record: #e5484d;
+  --record-strong: #f0666a;
+  --record-soft: rgba(229, 72, 77, 0.16);
+  --record-glow: rgba(229, 72, 77, 0.45);
 
-  --stage: #1d1a16;          /* video tile background */
+  --stage: #000000;          /* video tile background */
 
-  /* ---- Type (1.25 ratio off a 15px base) ------------------------------- */
+  /* ---- Type ------------------------------------------------------------ */
   --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-size-xs: 0.75rem;
-  --font-size-sm: 0.8125rem;
-  --font-size-base: 0.9375rem;
-  --font-size-md: 1.125rem;
-  --font-size-lg: 1.375rem;
-  --font-size-xl: 1.75rem;
+  --font-size-xs: 0.6875rem;
+  --font-size-sm: 0.75rem;
+  --font-size-base: 0.8125rem;
+  --font-size-md: 0.9375rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
 
   --font-weight-normal: 400;
-  --font-weight-medium: 600;
-  --font-weight-bold: 700;
+  --font-weight-medium: 500;
+  --font-weight-bold: 600;
 
   --line-height-tight: 1.2;
-  --line-height-base: 1.5;
+  --line-height-base: 1.45;
 
   /* ---- Space, shape, depth --------------------------------------------- */
   --space-1: 4px;
@@ -58,23 +64,25 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(43, 38, 32, 0.08);
-  --shadow-md: 0 4px 12px rgba(43, 38, 32, 0.1);
-  --shadow-lg: 0 10px 30px rgba(43, 38, 32, 0.18);
+  --shadow-sm: none;
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6);
 
-  --control-height: 34px;
-  --focus-ring: 0 0 0 3px rgba(31, 95, 79, 0.3);
+  --control-height: 28px;
+  --focus-ring: 0 0 0 2px rgba(60, 196, 165, 0.45);
 
   font-family: var(--font-sans);
-  font-size: var(--font-size-base);
+  font-size: 16px;
   line-height: var(--line-height-base);
   color: var(--ink);
   background: var(--paper);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -88,6 +96,7 @@ body,
 }
 
 body {
+  font-size: var(--font-size-base);
   margin: 0;
   background: var(--paper);
   color: var(--ink);
@@ -390,7 +399,7 @@ button:disabled {
 }
 
 .btn--sm {
-  min-height: 28px;
+  min-height: 24px;
   padding: 0 var(--space-2);
   font-size: var(--font-size-sm);
 }
@@ -1257,4 +1266,11 @@ section {
 
 .diagnostics h2:first-child {
   margin-top: 0;
+}
+
+/* ---- Scrollbars -------------------------------------------------------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
