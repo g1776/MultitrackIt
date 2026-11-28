@@ -45,4 +45,7 @@ latency correction is visible.
   record, play/stop; labels are tooltips) beside a monospace timecode, and
   each video tile carries its Track's name (a red dot while live). The
   playhead and timecode share one clock readout (`usePlayClock`).
+- Update: a divider between the stage and the lanes resizes the lanes panel
+  (drag, arrow keys, double-click to reset); the height is remembered in
+  `localStorage`. Until dragged, the panel sizes to its lanes, capped at 38vh.
 - Not done: click-to-seek, per-lane Monitor Mix level.

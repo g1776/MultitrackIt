@@ -6,6 +6,7 @@ import { useTransportStore } from "./store/useTransportStore";
 import { ProjectPicker } from "./components/ProjectPicker";
 import { Toolbar } from "./components/Toolbar";
 import { TrackList } from "./components/TrackList";
+import { TracksPanel } from "./components/TracksPanel";
 import { VideoGrid } from "./components/VideoGrid";
 import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
@@ -95,9 +96,9 @@ export function App() {
       </div>
 
       {tracks.length > 0 && (
-        <section className="app__tracks" aria-label="Tracks">
+        <TracksPanel>
           <TrackList tracks={tracks} />
-        </section>
+        </TracksPanel>
       )}
 
       <Toast message={error} onDismiss={clearError} />
