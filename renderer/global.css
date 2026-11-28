@@ -1352,3 +1352,103 @@ section {
   background: var(--ink);
   box-shadow: 0 0 6px rgba(255, 255, 255, 0.35);
 }
+
+/* ---- Transport ---------------------------------------------------------- */
+
+.transport {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.transport__btn {
+  position: relative;
+  width: 34px;
+  min-height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.transport__btn + .transport__btn {
+  border-left: 1px solid var(--line);
+}
+
+.transport__btn:hover:not(:disabled) {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.transport__btn[aria-pressed="true"] {
+  color: var(--record);
+}
+
+.transport__btn--record {
+  color: var(--record);
+}
+
+.transport__btn--record.is-recording {
+  background: var(--record);
+  color: var(--on-accent);
+}
+
+.transport__btn--record.is-recording:hover:not(:disabled) {
+  background: var(--record-strong);
+  color: var(--on-accent);
+}
+
+.transport__btn--play {
+  color: var(--accent-strong);
+}
+
+.transport__btn .armed-dot {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+
+.timecode {
+  min-width: 5.2em;
+  padding: 0 var(--space-2);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--font-size-base);
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* ---- Video tile labels -------------------------------------------------- */
+
+.video-grid__cell {
+  position: relative;
+}
+
+.video-grid__label {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 2 * var(--space-2));
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.video-grid__rec {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--record);
+}

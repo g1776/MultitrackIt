@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Track } from "../../src/engine/types";
 import { useProjectStore } from "../store/useProjectStore";
-import { useTransportStore } from "../store/useTransportStore";
-import { playbackAdapter } from "../store/engine";
 import { TrackCard } from "./TrackCard";
 import { loadTakeWaveform } from "./useTakeWaveform";
+import { usePlayClock } from "./usePlayClock";
 
 const MIN_TIMELINE_MS = 5000;
 /** At most this many bar labels on the ruler, however long the timeline. */
@@ -42,38 +41,22 @@ function useTimelineMs(tracks: Track[]): number {
   return timelineMs;
 }
 
-/**
- * Moves the playhead element while playing or recording. Driven by the
- * playback AudioContext's clock from the moment the transport flips, so it is
- * a UI readout (accurate to the frame the store updates in), not something
- * anything is scheduled from. Writes the element's style directly rather than
- * re-rendering 60 times a second.
- */
+/** Moves the playhead element while playing or recording. */
 function usePlayhead(timelineMs: number) {
   const ref = useRef<HTMLDivElement>(null);
   const timelineRef = useRef(timelineMs);
   timelineRef.current = timelineMs;
-  const active = useTransportStore((s) => s.isPlaying || s.isRecording);
 
-  useEffect(() => {
+  usePlayClock((elapsedMs) => {
     const el = ref.current;
     if (!el) return;
-    if (!active) {
+    if (elapsedMs === null) {
       el.style.display = "none";
       return;
     }
-    const ctx = playbackAdapter.getAudioContext();
-    const startedAt = ctx.currentTime;
-    let frame = 0;
-    const tick = () => {
-      const fraction = ((ctx.currentTime - startedAt) * 1000) / timelineRef.current;
-      el.style.display = "block";
-      el.style.left = `${Math.min(1, Math.max(0, fraction)) * 100}%`;
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [active]);
+    el.style.display = "block";
+    el.style.left = `${Math.min(1, elapsedMs / timelineRef.current) * 100}%`;
+  });
 
   return ref;
 }

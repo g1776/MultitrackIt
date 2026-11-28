@@ -41,4 +41,8 @@ latency correction is visible.
   and meter) with bar lines and a playhead. The playhead is a UI readout of
   the playback clock from the moment play/record starts, not something
   scheduling reads from.
+- Update: the top bar's transport is a grouped, icon-only control (arm,
+  record, play/stop; labels are tooltips) beside a monospace timecode, and
+  each video tile carries its Track's name (a red dot while live). The
+  playhead and timecode share one clock readout (`usePlayClock`).
 - Not done: click-to-seek, per-lane Monitor Mix level.

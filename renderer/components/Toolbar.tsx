@@ -8,6 +8,7 @@ import { Popover } from "./controls/Popover";
 import { TempoMetronome } from "./TempoMetronome";
 import { MonitorMixPanel } from "./MonitorMixPanel";
 import { GuideSection } from "./GuideSection";
+import { Timecode } from "./Timecode";
 
 /**
  * The thin top bar: Project title and save on the left, tempo and the
@@ -112,46 +113,43 @@ export function Toolbar({
 
       <div className="topbar__group topbar__group--transport">
         <CountIn />
-        <button
-          type="button"
-          className="btn--sm"
-          onClick={() => void armToggle()}
-          disabled={leadInPhase !== null || isRecording}
-          aria-pressed={isArmed}
-          title={isArmed ? "Release the camera & mic" : "Open the camera & mic now, so recording starts sooner"}
-        >
-          {isArmed ? (
-            <>
-              <span className="armed-dot is-recording" aria-hidden />
-              <CameraOff size={14} aria-hidden /> Disarm
-            </>
-          ) : (
-            <>
-              <Camera size={14} aria-hidden /> Arm
-            </>
-          )}
-        </button>
-        <button
-          type="button"
-          className={`btn--record${recordingNewTrack ? " is-recording" : ""}`}
-          onClick={() => void recordToggle(undefined)}
-          disabled={leadInPhase !== null || isPlaying || (isRecording && recordingTrackId !== undefined)}
-          title="Record a new Track"
-        >
-          {recordingNewTrack ? <Square size={14} aria-hidden fill="currentColor" /> : <Circle size={14} aria-hidden fill="currentColor" />}
-          {recordingNewTrack ? "Stop" : "Record"}
-        </button>
-        {hasAnyRecordedTake && (
+        <Timecode />
+        <div className="transport" role="group" aria-label="Transport">
           <button
             type="button"
-            className="btn--primary"
-            onClick={() => void playToggle()}
-            disabled={isRecording || leadInPhase !== null}
+            className="transport__btn"
+            onClick={() => void armToggle()}
+            disabled={leadInPhase !== null || isRecording}
+            aria-pressed={isArmed}
+            aria-label={isArmed ? "Disarm" : "Arm"}
+            title={isArmed ? "Release the camera & mic" : "Arm — open the camera & mic now, so recording starts sooner"}
           >
-            {isPlaying ? <Square size={14} aria-hidden fill="currentColor" /> : <Play size={14} aria-hidden fill="currentColor" />}
-            {isPlaying ? "Stop" : "Play all"}
+            {isArmed ? <CameraOff size={15} aria-hidden /> : <Camera size={15} aria-hidden />}
+            {isArmed && <span className="armed-dot is-recording" aria-hidden />}
           </button>
-        )}
+          <button
+            type="button"
+            className={`transport__btn transport__btn--record${recordingNewTrack ? " is-recording" : ""}`}
+            onClick={() => void recordToggle(undefined)}
+            disabled={leadInPhase !== null || isPlaying || (isRecording && recordingTrackId !== undefined)}
+            aria-label={recordingNewTrack ? "Stop recording" : "Record a new Track"}
+            title={recordingNewTrack ? "Stop" : "Record a new Track"}
+          >
+            {recordingNewTrack ? <Square size={13} aria-hidden fill="currentColor" /> : <Circle size={14} aria-hidden fill="currentColor" />}
+          </button>
+          {hasAnyRecordedTake && (
+            <button
+              type="button"
+              className="transport__btn transport__btn--play"
+              onClick={() => void playToggle()}
+              disabled={isRecording || leadInPhase !== null}
+              aria-label={isPlaying ? "Stop" : "Play all"}
+              title={isPlaying ? "Stop" : "Play all"}
+            >
+              {isPlaying ? <Square size={13} aria-hidden fill="currentColor" /> : <Play size={14} aria-hidden fill="currentColor" />}
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );
