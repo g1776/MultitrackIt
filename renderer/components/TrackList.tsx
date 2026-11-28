@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Track } from "../../src/engine/types";
 import { useProjectStore } from "../store/useProjectStore";
 import { TrackCard } from "./TrackCard";
 import { loadTakeWaveform } from "./useTakeWaveform";
 import { useTransportStore } from "../store/useTransportStore";
-import { usePlayClock } from "./usePlayClock";
+import { setScrubMs, usePlayClock } from "./usePlayClock";
+import { beatMs, rulerDensity, snapToBeat } from "../../src/ui/timelineGrid";
 
 const MIN_TIMELINE_MS = 5000;
-/** At most this many bar labels on the ruler, however long the timeline. */
-const MAX_BAR_LABELS = 16;
 
 /**
  * Every lane's waveform shares one time scale: the end of the latest-ending
@@ -71,24 +70,79 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
   const seek = useTransportStore((s) => s.seek);
   const canSeek = useTransportStore((s) => !s.isRecording && s.leadInPhase === null);
 
-  const barMs = (beatsPerBar * 60000) / tempoBpm;
+  // The ruler's pixel width decides how much detail fits (labels, ticks).
+  const scaleRef = useRef<HTMLDivElement>(null);
+  const [scaleWidth, setScaleWidth] = useState(0);
+  useEffect(() => {
+    const el = scaleRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setScaleWidth(el.getBoundingClientRect().width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const barMs = beatsPerBar * beatMs(tempoBpm);
   const barCount = Math.floor(timelineMs / barMs) + 1;
-  const labelStride = Math.max(1, Math.ceil(barCount / MAX_BAR_LABELS));
   const bars = Array.from({ length: barCount }, (_, i) => i);
+  const { labelStride, showBarTicks, showBeatTicks } = rulerDensity(scaleWidth, timelineMs, tempoBpm, beatsPerBar);
+
+  // Dragging scrubs the playhead, snapping to beats (bar starts included);
+  // Alt places it freely. Idle, the cursor follows the pointer. While
+  // playing, only the readouts follow, and playback restarts once, from
+  // wherever the pointer is released.
+  const dragging = useRef(false);
+  const lastMs = useRef(0);
+  const scrubTo = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const raw = fraction * timelineMs;
+    const ms = e.altKey ? raw : snapToBeat(raw, tempoBpm, timelineMs);
+    lastMs.current = ms;
+    if (useTransportStore.getState().isPlaying) setScrubMs(ms);
+    else void seek(ms);
+  };
+  const endScrub = () => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    if (useTransportStore.getState().isPlaying) {
+      setScrubMs(null);
+      void seek(lastMs.current);
+    }
+  };
+
+  const tick = (colour: string, spanMs: number, height: number) => ({
+    image: `linear-gradient(to right, ${colour} 1px, transparent 1px)`,
+    size: `${(spanMs / timelineMs) * 100}% ${height}px`,
+  });
+  const ticks = [
+    showBarTicks && tick("var(--ink-faint)", barMs, 11),
+    showBeatTicks && tick("var(--line-strong)", beatMs(tempoBpm), 5),
+  ].filter((t): t is { image: string; size: string } => Boolean(t));
 
   return (
     <div className="timeline">
       <div className="ruler">
         <div className="ruler__head" />
         <div
+          ref={scaleRef}
           className={`ruler__scale${canSeek ? " ruler__scale--seekable" : ""}`}
-          title={canSeek ? "Click to move the playhead" : undefined}
+          title={canSeek ? "Click or drag to move the playhead — snaps to beats (hold Alt for free placement)" : undefined}
+          style={{
+            backgroundImage: ticks.map((t) => t.image).join(", ") || undefined,
+            backgroundSize: ticks.map((t) => t.size).join(", ") || undefined,
+            backgroundPosition: ticks.map(() => "0 100%").join(", ") || undefined,
+            backgroundRepeat: ticks.map(() => "repeat-x").join(", ") || undefined,
+          }}
           onPointerDown={(e) => {
             if (!canSeek) return;
-            const rect = e.currentTarget.getBoundingClientRect();
-            const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-            void seek(fraction * timelineMs);
+            e.preventDefault(); // no text selection while dragging
+            e.currentTarget.setPointerCapture(e.pointerId);
+            dragging.current = true;
+            scrubTo(e);
           }}
+          onPointerMove={(e) => dragging.current && scrubTo(e)}
+          onPointerUp={endScrub}
+          onPointerCancel={endScrub}
         >
           {bars
             .filter((i) => i % labelStride === 0)
@@ -108,13 +162,14 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
 
       {/* Bar lines and the playhead sit over the lanes' timeline column. */}
       <div className="timeline__overlay" aria-hidden>
-        {bars.map((i) => (
-          <div
-            key={i}
-            className={`timeline__bar-line${i % labelStride === 0 ? " timeline__bar-line--major" : ""}`}
-            style={{ left: `${((i * barMs) / timelineMs) * 100}%` }}
-          />
-        ))}
+        {showBarTicks &&
+          bars.map((i) => (
+            <div
+              key={i}
+              className={`timeline__bar-line${i % labelStride === 0 ? " timeline__bar-line--major" : ""}`}
+              style={{ left: `${((i * barMs) / timelineMs) * 100}%` }}
+            />
+          ))}
         <div className="playhead" ref={playheadRef} />
       </div>
     </div>

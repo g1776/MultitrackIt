@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { MetronomeClick } from "../../src/engine/metronome";
-import { engine } from "./engine";
+import { engine, playbackAdapter } from "./engine";
 import { flushPendingMetronomeRegenerate, useProjectStore } from "./useProjectStore";
 
 /**
@@ -37,6 +37,14 @@ interface TransportState {
    * the ruler, 0 otherwise. Stays put after playback stops, as in a DAW.
    */
   cursorMs: number;
+  /**
+   * Where the current (or last) run began on the Project timeline, in ms:
+   * what Stop returns the cursor to. Moves with the cursor whenever it is
+   * placed by hand, so Stop always means "back to where I last started from".
+   */
+  runStartMs: number;
+  /** The playback AudioContext's clock (seconds) when the current run began; see `currentPositionMs`. */
+  runStartedAtCtxSec: number;
 
   /**
    * Moves the cursor to `ms`. Idle, that only repositions where the next
@@ -45,12 +53,30 @@ interface TransportState {
    * start.
    */
   seek: (ms: number) => Promise<void>;
+  /** Plays from the cursor, or pauses where it is if already playing. */
+  playToggle: () => Promise<void>;
+  /**
+   * Stops playback and puts the cursor back where the run began. When already
+   * stopped or paused away from that point, just returns the cursor to it.
+   */
+  stop: () => Promise<void>;
   /** Arms the capture device if unarmed, or releases it if armed — an explicit act, not a preference (ADR 0005). */
   armToggle: () => Promise<void>;
   recordToggle: (trackId?: string) => Promise<void>;
-  playToggle: () => Promise<void>;
   reset: () => void;
 }
+
+/**
+ * Position on the Project timeline of a run in progress: where it began plus
+ * the playback clock since. A readout of the AudioContext clock, not
+ * something anything is scheduled from.
+ */
+export function currentPositionMs(state: Pick<TransportState, "runStartMs" | "runStartedAtCtxSec">): number {
+  const elapsedMs = (playbackAdapter.getAudioContext().currentTime - state.runStartedAtCtxSec) * 1000;
+  return state.runStartMs + Math.max(0, elapsedMs);
+}
+
+const ctxNowSec = () => playbackAdapter.getAudioContext().currentTime;
 
 export const useTransportStore = create<TransportState>((set, get) => ({
   isRecording: false,
@@ -61,14 +87,24 @@ export const useTransportStore = create<TransportState>((set, get) => ({
   recordingTrackId: undefined,
   livePreviewTrackId: undefined,
   cursorMs: 0,
+  runStartMs: 0,
+  runStartedAtCtxSec: 0,
 
   seek: async (ms) => {
     const { isRecording, leadInPhase, isPlaying } = get();
     if (isRecording || leadInPhase !== null) return;
-    set({ cursorMs: Math.max(0, ms) });
-    if (isPlaying) {
-      await get().playToggle(); // stop...
-      await get().playToggle(); // ...and start again from the new cursor
+    const cursorMs = Math.max(0, ms);
+    if (!isPlaying) {
+      // Placed by hand while stopped or paused: this is the new "back to" point.
+      set({ cursorMs, runStartMs: cursorMs });
+      return;
+    }
+    set({ cursorMs });
+    try {
+      await stopPlayback(); // restart from the new cursor
+      await startPlayback();
+    } catch (e) {
+      useProjectStore.setState({ error: (e as Error).message });
     }
   },
 
@@ -99,7 +135,13 @@ export const useTransportStore = create<TransportState>((set, get) => ({
         // the Track the engine just created so the live preview knows which
         // grid cell it belongs to.
         const livePreviewTrackId = trackId ?? engine.getActiveProject()!.tracks.at(-1)!.id;
-        set({ isRecording: true, recordingTrackId: trackId, livePreviewTrackId });
+        set({
+          isRecording: true,
+          recordingTrackId: trackId,
+          livePreviewTrackId,
+          runStartMs: 0,
+          runStartedAtCtxSec: ctxNowSec(),
+        });
       }
       projectStore.refreshProject();
     } catch (e) {
@@ -111,13 +153,24 @@ export const useTransportStore = create<TransportState>((set, get) => ({
     useProjectStore.setState({ error: null });
     try {
       if (get().isPlaying) {
-        await engine.stop();
-        set({ isPlaying: false });
+        // Pause: there is no engine-level pause, so stop and remember where we
+        // were — resuming is a seeked play from there.
+        const position = currentPositionMs(get());
+        await stopPlayback();
+        set({ cursorMs: position });
       } else {
-        flushPendingMetronomeRegenerate();
-        await engine.play(get().cursorMs);
-        set({ isPlaying: true });
+        await startPlayback();
       }
+    } catch (e) {
+      useProjectStore.setState({ error: (e as Error).message });
+    }
+  },
+
+  stop: async () => {
+    useProjectStore.setState({ error: null });
+    try {
+      if (get().isPlaying) await stopPlayback();
+      set({ cursorMs: get().runStartMs });
     } catch (e) {
       useProjectStore.setState({ error: (e as Error).message });
     }
@@ -133,8 +186,21 @@ export const useTransportStore = create<TransportState>((set, get) => ({
       recordingTrackId: undefined,
       livePreviewTrackId: undefined,
       cursorMs: 0,
+      runStartMs: 0,
     }),
 }));
+
+async function startPlayback() {
+  flushPendingMetronomeRegenerate();
+  const from = useTransportStore.getState().cursorMs;
+  await engine.play(from);
+  useTransportStore.setState({ isPlaying: true, runStartMs: from, runStartedAtCtxSec: ctxNowSec() });
+}
+
+async function stopPlayback() {
+  await engine.stop();
+  useTransportStore.setState({ isPlaying: false });
+}
 
 // The lead-in's phases all happen inside a single awaited recordTake call,
 // so they're mirrored from the engine's own status rather than guessed at

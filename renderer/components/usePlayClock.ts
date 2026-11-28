@@ -1,28 +1,24 @@
 import { useEffect, useRef } from "react";
-import { playbackAdapter } from "../store/engine";
-import { useTransportStore } from "../store/useTransportStore";
+import { currentPositionMs, useTransportStore } from "../store/useTransportStore";
 
 /**
- * The elapsed-time readout shared by the playhead and the timecode: seconds
- * on the playback AudioContext's clock since play/record began. A UI readout
- * of that clock from the moment the transport flips, not something anything
- * is scheduled from.
- *
- * The start is captured by a module-level subscription, not per consumer, so
- * every readout agrees and none depends on mounting before the transport
- * flips.
+ * The position readout shared by the playhead and the timecode: where the
+ * current run began plus the playback AudioContext's clock since (see
+ * `currentPositionMs`). The run's start lives in the transport store, set at
+ * the moment the transport flips, so every readout agrees and none depends
+ * on mounting first.
  */
-let startedAt = 0;
-/** Where on the Project timeline playback began: the cursor for "Play all", 0 for a recording. */
-let startedFromMs = 0;
-useTransportStore.subscribe((state, prev) => {
-  const active = state.isPlaying || state.isRecording;
-  const wasActive = prev.isPlaying || prev.isRecording;
-  if (active && !wasActive) {
-    startedAt = playbackAdapter.getAudioContext().currentTime;
-    startedFromMs = state.isPlaying ? state.cursorMs : 0;
-  }
-});
+
+/**
+ * While the user drags across the ruler during playback, the readouts follow
+ * the pointer instead of the clock; playback itself only restarts from the
+ * drop point (restarting on every pointer move would stutter). Null when not
+ * scrubbing.
+ */
+let scrubMs: number | null = null;
+export function setScrubMs(ms: number | null) {
+  scrubMs = ms;
+}
 
 /**
  * Calls `onFrame(positionMs, running)` every animation frame while playing
@@ -42,10 +38,9 @@ export function usePlayClock(onFrame: (positionMs: number, running: boolean) => 
       frameRef.current(cursorMs, false);
       return;
     }
-    const ctx = playbackAdapter.getAudioContext();
     let raf = 0;
     const tick = () => {
-      frameRef.current(startedFromMs + Math.max(0, (ctx.currentTime - startedAt) * 1000), true);
+      frameRef.current(scrubMs ?? currentPositionMs(useTransportStore.getState()), true);
       raf = requestAnimationFrame(tick);
     };
     tick();

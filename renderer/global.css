@@ -1332,6 +1332,16 @@ section {
   overflow: hidden;
 }
 
+.ruler,
+.timecode {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ruler__scale {
+  touch-action: none;
+}
+
 .ruler__scale--seekable {
   cursor: pointer;
 }
@@ -1446,12 +1456,54 @@ section {
 }
 
 .timecode {
-  min-width: 5.2em;
-  padding: 0 var(--space-2);
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 2px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: var(--font-size-base);
   color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.timecode--editable {
+  cursor: default;
+}
+
+.timecode--editable:hover,
+.timecode--editable:focus-visible {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+/* Fixed widths so the readout doesn't jitter as digits change. */
+.timecode__bars {
+  min-width: 4.4em;
+  color: var(--ink);
+  text-align: right;
+}
+
+.timecode__time {
+  min-width: 5.2em;
+}
+
+.timecode--editing {
+  padding: 0;
+}
+
+.timecode__input {
+  width: 11em;
+  min-height: 26px;
+  font-family: inherit;
+  font-size: var(--font-size-base);
   text-align: center;
+}
+
+.timecode__input[aria-invalid="true"] {
+  border-color: var(--record);
+  box-shadow: 0 0 0 2px var(--record-soft);
 }
 
 /* ---- Video tile labels -------------------------------------------------- */

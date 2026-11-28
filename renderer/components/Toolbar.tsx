@@ -1,4 +1,4 @@
-import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Headphones, Music, Play, Save, Square } from "lucide-react";
+import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Headphones, Music, Pause, Play, Save, Square } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
@@ -41,6 +41,9 @@ export function Toolbar({
   const playToggle = useTransportStore((s) => s.playToggle);
   const armToggle = useTransportStore((s) => s.armToggle);
   const seek = useTransportStore((s) => s.seek);
+  const stop = useTransportStore((s) => s.stop);
+  // Paused (or placed by hand) somewhere other than where the run began.
+  const awayFromRunStart = useTransportStore((s) => s.cursorMs !== s.runStartMs);
 
   const busy = leadInPhase !== null || isRecording || isPlaying;
   const recordingNewTrack = isRecording && recordingTrackId === undefined;
@@ -154,13 +157,25 @@ export function Toolbar({
           {hasAnyRecordedTake && (
             <button
               type="button"
+              className="transport__btn"
+              onClick={() => void stop()}
+              disabled={isRecording || leadInPhase !== null || (!isPlaying && !awayFromRunStart)}
+              aria-label="Stop"
+              title="Stop — back to where you started (Enter)"
+            >
+              <Square size={13} aria-hidden fill="currentColor" />
+            </button>
+          )}
+          {hasAnyRecordedTake && (
+            <button
+              type="button"
               className="transport__btn transport__btn--play"
               onClick={() => void playToggle()}
               disabled={isRecording || leadInPhase !== null}
-              aria-label={isPlaying ? "Stop" : "Play all"}
-              title={isPlaying ? "Stop" : "Play all"}
+              aria-label={isPlaying ? "Pause" : "Play all"}
+              title={isPlaying ? "Pause (Space)" : "Play all (Space)"}
             >
-              {isPlaying ? <Square size={13} aria-hidden fill="currentColor" /> : <Play size={14} aria-hidden fill="currentColor" />}
+              {isPlaying ? <Pause size={14} aria-hidden fill="currentColor" /> : <Play size={14} aria-hidden fill="currentColor" />}
             </button>
           )}
         </div>

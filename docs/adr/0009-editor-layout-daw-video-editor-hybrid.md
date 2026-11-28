@@ -57,11 +57,31 @@ latency correction is visible.
   the engine converts it for the schedule's normalizing shift (negative
   Offsets). Seeking is ignored while recording or in the lead-in, and
   recording still starts at the timeline's zero.
-- Spacebar plays/stops from the cursor anywhere in an open Project
-  (`useSpacebarPlay`), except where Space already has a job: text fields,
-  focused buttons, faders. Without it Space scrolled the page.
+- Transport keys work anywhere in an open Project (`useTransportShortcuts`):
+  Space plays from the cursor or pauses where it is (and stops a recording in
+  progress), Enter stops, Home returns to the start. Space is left alone
+  where it already has a job (text fields, focused buttons, faders); Enter
+  and Home act only when nothing is focused. Without Space handled, it
+  scrolled the page.
+- Play/Pause and Stop are separate. Pause has no engine support and needs
+  none: it stops and keeps the cursor where playback was, and resuming is a
+  seeked play from there. Stop returns the cursor to where the current run
+  began (`runStartMs`, which moves with the cursor when it is placed by
+  hand, and restarts at each resume). The Stop button is enabled while
+  playing, or while paused away from that point.
 - A "return to start" button (two triangles and a bar) sits beside play: it
   moves the cursor to 0, and while playing restarts from there.
+- The ruler snaps: a click or drag lands on the nearest beat (bar starts are
+  beats; hold Alt for free placement). It draws bar ticks and shorter beat
+  ticks, dropping them when they would sit closer than a few pixels, and
+  skips bar labels so they never crowd (`src/ui/timelineGrid.ts`). Dragging
+  while playing moves the readouts with the pointer and restarts playback
+  once, on release. The ruler's numbers are not selectable or clickable.
+- The readout beside the transport shows bar | beat and time together,
+  stepping through beats as it plays. Double-click it to type a position
+  ("3.2" for bar 3 beat 2, or "1:23.4") and Enter jumps there; a beat the
+  bar doesn't have is refused. Parsing/formatting lives in
+  `src/ui/timelineGrid.ts` and is unit-tested.
 - Known limit: a `<video>` element seeks to the nearest keyframe it can, so a
   seek can leave the grid's picture a fraction of a second off the audio; the
   audio, which is sample-scheduled, is exact.
