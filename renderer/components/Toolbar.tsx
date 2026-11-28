@@ -1,8 +1,9 @@
-import { ArrowLeft, Camera, CameraOff, Circle, Play, Save, Square } from "lucide-react";
+import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Play, Save, Square } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
 import { confirmLeaveProject } from "../menu/unsavedChanges";
+import { TrackNameInput } from "./controls/TrackNameInput";
 
 /**
  * The open Project's name and transport: save, arm, record a new Track, and
@@ -20,6 +21,8 @@ export function Toolbar({
   const closeProject = useProjectStore((s) => s.closeProject);
   const isSaving = useProjectStore((s) => s.isSaving);
   const isDirty = useProjectStore((s) => s.isDirty);
+  const renameProject = useProjectStore((s) => s.renameProject);
+  const setSaveAsOpen = useProjectStore((s) => s.setSaveAsOpen);
   const trackCount = useProjectStore((s) => s.project?.tracks.length ?? 0);
 
   const isRecording = useTransportStore((s) => s.isRecording);
@@ -51,9 +54,8 @@ export function Toolbar({
         >
           <ArrowLeft size={16} aria-hidden />
         </button>
-        <h2 className="toolbar__name" title={projectName}>
-          {projectName}
-        </h2>
+        {/* Click to rename; saved with the next Save, like any other change. */}
+        <TrackNameInput name={projectName} onRename={renameProject} className="toolbar__name" />
         <button
           type="button"
           className="btn--sm"
@@ -64,6 +66,16 @@ export function Toolbar({
           <Save size={14} aria-hidden />
           {isSaving ? "Saving…" : "Save"}
           {isDirty && !isSaving && <span className="unsaved-dot" aria-label="unsaved changes" />}
+        </button>
+        <button
+          type="button"
+          className="btn--quiet btn--sm"
+          onClick={() => setSaveAsOpen(true)}
+          disabled={isSaving}
+          aria-label="Save As"
+          title="Save a copy as… (Ctrl+Shift+S)"
+        >
+          <CopyPlus size={14} aria-hidden />
         </button>
       </div>
 

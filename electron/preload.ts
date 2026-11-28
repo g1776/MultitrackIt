@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld("projectStorage", {
     ipcRenderer.invoke("project:save", snapshot, media),
   loadProject: (id: string) => ipcRenderer.invoke("project:load", id),
   listProjects: () => ipcRenderer.invoke("project:list"),
+  renameProject: (id: string, name: string) => ipcRenderer.invoke("project:rename", id, name),
+  deleteProject: (id: string) => ipcRenderer.invoke("project:delete", id),
 });
 
 // Diagnostics reports get their own bridge rather than joining the one
@@ -49,4 +51,6 @@ contextBridge.exposeInMainWorld("appWindow", {
     return () => ipcRenderer.removeListener("window:close-requested", handler);
   },
   confirmClose: () => ipcRenderer.send("window:confirm-close"),
+  confirmMoveToTrash: (projectName: string): Promise<boolean> =>
+    ipcRenderer.invoke("window:confirm-move-to-trash", projectName),
 });

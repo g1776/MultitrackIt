@@ -5,6 +5,7 @@ import {
   DEFAULT_COUNT_IN_PADDING_MS,
   DEFAULT_TEMPO_BPM,
   RecordingEngine,
+  newProjectId,
 } from "./RecordingEngine";
 import { computeCountIn } from "./countIn";
 import { computeMetronomeClicks } from "./metronome";
@@ -1193,6 +1194,38 @@ describe("RecordingEngine", () => {
       await engine.recordTake(undefined);
 
       expect(() => engine.loadSnapshot(snapshot)).toThrow();
+    });
+  });
+
+  describe("renameProject", () => {
+    it("renames the open Project, trimming the name", () => {
+      engine.createProject("My Song");
+      engine.renameProject("  Danny Boy  ");
+
+      expect(engine.getActiveProject()!.name).toBe("Danny Boy");
+    });
+
+    it("rejects a blank name", () => {
+      engine.createProject("My Song");
+
+      expect(() => engine.renameProject("   ")).toThrow();
+      expect(engine.getActiveProject()!.name).toBe("My Song");
+    });
+  });
+
+  describe("adoptProjectIdentity (Save As)", () => {
+    it("gives the open Project a new id, name and creation time, keeping its contents", async () => {
+      engine.createProject("My Song", { bpm: 90 });
+      await engine.recordTake(undefined);
+      await engine.stopRecording();
+      const before = engine.exportSnapshot();
+      const id = newProjectId();
+
+      engine.adoptProjectIdentity({ id, name: "My Song (live)", createdAt: 1234 });
+
+      const after = engine.exportSnapshot();
+      expect(after).toEqual({ ...before, id, name: "My Song (live)", createdAt: 1234 });
+      expect(id).not.toBe(before.id);
     });
   });
 

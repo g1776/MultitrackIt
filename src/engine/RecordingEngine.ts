@@ -28,6 +28,11 @@ function nextId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+/** A fresh Project id — for a copy saved under a new identity (Save As). */
+export function newProjectId(): string {
+  return nextId("project");
+}
+
 /**
  * Bars counted in before capture begins, by default — one, which is what a
  * performer expects unless told otherwise. Bars, not milliseconds: the
@@ -645,6 +650,25 @@ export class RecordingEngine {
     // a retake reuses this same acquisition, and is only released after
     // idleReleaseMs of nothing happening.
     this.scheduleIdleRelease();
+  }
+
+  renameProject(name: string): void {
+    const project = this.requireProject();
+    if (!name.trim()) throw new Error("A Project needs a name");
+    project.name = name.trim();
+  }
+
+  /**
+   * Save As: the open Project carries on as a copy under a new identity —
+   * its id (and so where it saves), name and creation time — with all its
+   * Tracks, Takes, Guide and Monitor Mix unchanged.
+   */
+  adoptProjectIdentity(identity: { id: string; name: string; createdAt: number }): void {
+    const project = this.requireProject();
+    if (!identity.name.trim()) throw new Error("A Project needs a name");
+    project.id = identity.id;
+    project.name = identity.name.trim();
+    project.createdAt = identity.createdAt;
   }
 
   renameTrack(trackId: TrackId, name: string): void {

@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { FolderOpen, Plus, Stethoscope } from "lucide-react";
+import { useRef, useState } from "react";
+import { FolderOpen, Pencil, Plus, Stethoscope, Trash2 } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
+import { confirmDeleteProject } from "../menu/appWindow";
+import type { ProjectSummary } from "../../src/persistence/types";
 import { DEFAULT_BEATS_PER_BAR, DEFAULT_TEMPO_BPM } from "../../src/engine/RecordingEngine";
 import { MAX_BPM, MIN_BPM } from "../../src/ui/tempoControls";
 
@@ -81,12 +83,7 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
           </h3>
           <ul className="project-list">
             {savedProjects.map((p) => (
-              <li key={p.id}>
-                {p.name}
-                <button type="button" className="btn--sm" onClick={() => void loadProject(p.id)}>
-                  <FolderOpen size={14} aria-hidden /> Open
-                </button>
-              </li>
+              <SavedProjectRow key={p.id} project={p} onOpen={() => void loadProject(p.id)} />
             ))}
           </ul>
         </section>
@@ -98,5 +95,90 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
         </button>
       </div>
     </div>
+  );
+}
+
+const savedAtFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * One saved Project: open it, rename it in place, or delete it (to the
+ * Recycle Bin / Trash, after a confirm). The date tells apart Projects that
+ * share a name.
+ */
+function SavedProjectRow({ project, onOpen }: { project: ProjectSummary; onOpen: () => void }) {
+  const renameSavedProject = useProjectStore((s) => s.renameSavedProject);
+  const deleteSavedProject = useProjectStore((s) => s.deleteSavedProject);
+  const [draft, setDraft] = useState<string | null>(null);
+  // Escape removes the field, which can itself fire a blur — this keeps that
+  // blur from committing the rename Escape just cancelled.
+  const cancelled = useRef(false);
+
+  function startRename() {
+    cancelled.current = false;
+    setDraft(project.name);
+  }
+
+  function commitRename() {
+    if (!cancelled.current && draft !== null && draft.trim() && draft.trim() !== project.name) {
+      void renameSavedProject(project.id, draft);
+    }
+    setDraft(null);
+  }
+
+  async function remove() {
+    if (await confirmDeleteProject(project.name)) await deleteSavedProject(project.id);
+  }
+
+  return (
+    <li>
+      <div className="project-list__info">
+        {draft === null ? (
+          <span className="project-list__name" title={project.name}>
+            {project.name}
+          </span>
+        ) : (
+          <input
+            className="input-name"
+            aria-label={`New name for ${project.name}`}
+            value={draft}
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                cancelled.current = true;
+                setDraft(null);
+              }
+            }}
+          />
+        )}
+        <span className="project-list__date">Saved {savedAtFormat.format(project.updatedAt)}</span>
+      </div>
+      <div className="project-list__actions">
+        <button
+          type="button"
+          className="btn--quiet btn--sm"
+          onClick={startRename}
+          aria-label={`Rename ${project.name}`}
+          title="Rename"
+        >
+          <Pencil size={14} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="btn--quiet btn--sm"
+          onClick={() => void remove()}
+          aria-label={`Delete ${project.name}`}
+          title="Delete"
+        >
+          <Trash2 size={14} aria-hidden />
+        </button>
+        <button type="button" className="btn--sm" onClick={onOpen}>
+          <FolderOpen size={14} aria-hidden /> Open
+        </button>
+      </div>
+    </li>
   );
 }

@@ -1,22 +1,6 @@
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
-
-/** Mirrors `UnsavedChangesChoice` in `electron/ipcTypes.ts` (the renderer can't import across that rootDir). */
-type UnsavedChangesChoice = "save" | "discard" | "cancel";
-
-interface AppWindowBridge {
-  setDirty(dirty: boolean): void;
-  askUnsavedChanges(projectName: string): Promise<UnsavedChangesChoice>;
-  onCloseRequested(listener: () => void): () => void;
-  confirmClose(): void;
-}
-
-declare global {
-  interface Window {
-    /** Present only under Electron (see `electron/preload.ts`); absent in a plain browser. */
-    appWindow?: AppWindowBridge;
-  }
-}
+import type { UnsavedChangesChoice } from "./appWindow";
 
 /** True while a lead-in, recording, or playback is running — nothing should swap the Project out from under it. */
 export function isTransportBusy(): boolean {

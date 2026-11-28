@@ -5,6 +5,8 @@ export interface ProjectStorageBridge {
   saveProject(snapshot: ProjectSnapshot, media: MediaFile[]): Promise<void>;
   loadProject(id: string): Promise<{ snapshot: ProjectSnapshot; media: MediaFile[] } | null>;
   listProjects(): Promise<ProjectSummary[]>;
+  renameProject(id: string, name: string): Promise<void>;
+  deleteProject(id: string): Promise<void>;
 }
 
 declare global {
@@ -30,5 +32,13 @@ export class ElectronProjectStorageAdapter implements ProjectStorageAdapter {
 
   listProjects(): Promise<ProjectSummary[]> {
     return window.projectStorage.listProjects();
+  }
+
+  renameProject(id: string, name: string): Promise<void> {
+    return window.projectStorage.renameProject(id, name);
+  }
+
+  deleteProject(id: string): Promise<void> {
+    return window.projectStorage.deleteProject(id);
   }
 }

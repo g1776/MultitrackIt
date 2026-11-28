@@ -37,7 +37,7 @@ export function withRecentProject(entries: RecentEntry[], id: string, now: numbe
 }
 
 /**
- * Owns the native application menu: File (New Project, Open Recent, Save)
+ * Owns the native application menu: File (New Project, Open Recent, Save, Save As)
  * plus the standard Edit/View/Window menus. Menu picks are forwarded to the
  * renderer as `AppMenuCommand`s — the renderer decides what they mean (e.g.
  * confirming before discarding unsaved changes), the menu only asks.
@@ -105,6 +105,11 @@ export class AppMenu {
             label: "&Save",
             accelerator: "CmdOrCtrl+S",
             click: () => this.send({ type: "save" }),
+          },
+          {
+            label: "Save &As…",
+            accelerator: "CmdOrCtrl+Shift+S",
+            click: () => this.send({ type: "save-as" }),
           },
           { type: "separator" },
           isMac ? { role: "close" } : { role: "quit" },

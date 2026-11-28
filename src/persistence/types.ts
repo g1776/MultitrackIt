@@ -45,5 +45,10 @@ export interface ProjectSummary {
 export interface ProjectStorageAdapter {
   saveProject(snapshot: ProjectSnapshot, media: MediaFile[]): Promise<void>;
   loadProject(id: string): Promise<{ snapshot: ProjectSnapshot; media: MediaFile[] } | null>;
+  /** Most recently saved first. */
   listProjects(): Promise<ProjectSummary[]>;
+  /** Renames a saved Project on disk without loading its media. */
+  renameProject(id: string, name: string): Promise<void>;
+  /** Removes a saved Project — recoverably, where the platform allows (the Recycle Bin / Trash). */
+  deleteProject(id: string): Promise<void>;
 }

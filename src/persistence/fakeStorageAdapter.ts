@@ -13,10 +13,18 @@ export class FakeProjectStorageAdapter implements ProjectStorageAdapter {
   }
 
   async listProjects(): Promise<ProjectSummary[]> {
-    return Array.from(this.saved.values()).map(({ snapshot }) => ({
-      id: snapshot.id,
-      name: snapshot.name,
-      updatedAt: snapshot.createdAt,
-    }));
+    return Array.from(this.saved.values())
+      .map(({ snapshot }) => ({ id: snapshot.id, name: snapshot.name, updatedAt: snapshot.createdAt }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async renameProject(id: string, name: string): Promise<void> {
+    const saved = this.saved.get(id);
+    if (!saved) throw new Error(`Project ${id} not found`);
+    this.saved.set(id, { ...saved, snapshot: { ...saved.snapshot, name } });
+  }
+
+  async deleteProject(id: string): Promise<void> {
+    if (!this.saved.delete(id)) throw new Error(`Project ${id} not found`);
   }
 }

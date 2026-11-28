@@ -6,6 +6,8 @@ import { prepareSnapshotForSave, rehydrateSnapshot } from "../../src/persistence
 import { projectFingerprint } from "../../src/persistence/unsavedChanges";
 import { clampMonitorLevel } from "../../src/engine/monitorMix";
 import { clampBpm } from "../../src/ui/tempoControls";
+import { newProjectId } from "../../src/engine/RecordingEngine";
+import type { ProjectSnapshot } from "../../src/persistence/types";
 import { engine, storage } from "./engine";
 import { useTransportStore } from "./useTransportStore";
 
@@ -27,6 +29,21 @@ interface ProjectState {
   refreshSavedProjects: () => Promise<void>;
   createProject: (name: string, tempo: { bpm?: number; beatsPerBar?: number }) => void;
   saveProject: () => Promise<void>;
+  /**
+   * Saves a copy of the open Project under a new name and id, and carries on
+   * in the copy — the original stays as it was last saved. Resolves true on
+   * success.
+   */
+  saveProjectAs: (name: string) => Promise<boolean>;
+  /** Renames the open Project. Like any other change, it's written on the next save. */
+  renameProject: (name: string) => void;
+  /** Renames a saved Project on disk (from the home screen, where none is open). */
+  renameSavedProject: (id: string, name: string) => Promise<void>;
+  /** Moves a saved Project to the Recycle Bin / Trash. Callers confirm first. */
+  deleteSavedProject: (id: string) => Promise<void>;
+  /** Whether the Save As dialog is showing — state here so the File menu can open it. */
+  isSaveAsOpen: boolean;
+  setSaveAsOpen: (open: boolean) => void;
   loadProject: (id: string) => Promise<void>;
   renameTrack: (trackId: string, name: string) => void;
   selectTake: (trackId: string, takeId: string) => void;
@@ -132,6 +149,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   error: null,
   savedFingerprint: null,
   isDirty: false,
+  isSaveAsOpen: false,
 
   refreshProject: () => {
     set({ project: snapshotProject(engine.getActiveProject()) });
@@ -165,12 +183,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // otherwise be saved against the stale click.
       flushPendingMetronomeRegenerate();
       const snapshot = engine.exportSnapshot();
-      // Taken from what's actually written, so a change made while the save
-      // is in flight still reads as unsaved afterwards.
-      const fingerprint = projectFingerprint(snapshot);
-      const prepared = await prepareSnapshotForSave(snapshot, fetchBlobUrlMedia);
-      await storage.saveProject(prepared.snapshot, prepared.media);
-      set({ savedFingerprint: fingerprint });
+      await writeSnapshot(snapshot);
+      // Taken from what was actually written, so a change made while the
+      // save was in flight still reads as unsaved afterwards.
+      set({ savedFingerprint: projectFingerprint(snapshot) });
       await get().refreshSavedProjects();
     } catch (e) {
       set({ error: (e as Error).message });
@@ -178,6 +194,57 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set({ isSaving: false });
     }
   },
+
+  saveProjectAs: async (name) => {
+    if (!name.trim()) return false;
+    set({ error: null, isSaving: true });
+    try {
+      flushPendingMetronomeRegenerate();
+      const identity = { id: newProjectId(), name: name.trim(), createdAt: Date.now() };
+      const snapshot = { ...engine.exportSnapshot(), ...identity };
+      // Written first, and the open Project only becomes the copy once that
+      // succeeded — a failed Save As leaves you where you were.
+      await writeSnapshot(snapshot);
+      engine.adoptProjectIdentity(identity);
+      set({ savedFingerprint: projectFingerprint(snapshot) });
+      get().refreshProject();
+      await get().refreshSavedProjects();
+      return true;
+    } catch (e) {
+      set({ error: (e as Error).message });
+      return false;
+    } finally {
+      set({ isSaving: false });
+    }
+  },
+
+  renameProject: (name) => {
+    if (!name.trim()) return;
+    guarded(set, () => engine.renameProject(name));
+  },
+
+  renameSavedProject: async (id, name) => {
+    if (!name.trim()) return;
+    set({ error: null });
+    try {
+      await storage.renameProject(id, name.trim());
+    } catch (e) {
+      set({ error: `Couldn't rename the Project: ${(e as Error).message}` });
+    }
+    await get().refreshSavedProjects();
+  },
+
+  deleteSavedProject: async (id) => {
+    set({ error: null });
+    try {
+      await storage.deleteProject(id);
+    } catch (e) {
+      set({ error: `Couldn't delete the Project: ${(e as Error).message}` });
+    }
+    await get().refreshSavedProjects();
+  },
+
+  setSaveAsOpen: (open) => set({ isSaveAsOpen: open }),
 
   loadProject: async (id) => {
     set({ error: null });
@@ -282,10 +349,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // Leaving anyway — a failed stop shouldn't trap the user in the Project.
     }
     useTransportStore.getState().reset();
-    set({ project: null, monitorMixLevels: {}, error: null, savedFingerprint: null });
+    set({ project: null, monitorMixLevels: {}, error: null, savedFingerprint: null, isSaveAsOpen: false });
     await get().refreshSavedProjects();
   },
 }));
+
+/** Writes a snapshot of live media (blob: URLs) to storage, under the snapshot's own id. */
+async function writeSnapshot(snapshot: ProjectSnapshot): Promise<void> {
+  const prepared = await prepareSnapshotForSave(snapshot, fetchBlobUrlMedia);
+  await storage.saveProject(prepared.snapshot, prepared.media);
+}
 
 function currentFingerprint(): string | null {
   return engine.getActiveProject() ? projectFingerprint(engine.exportSnapshot()) : null;

@@ -5,7 +5,8 @@ import { confirmLeaveProject } from "./unsavedChanges";
 export type AppMenuCommand =
   | { type: "new-project" }
   | { type: "open-project"; id: string }
-  | { type: "save" };
+  | { type: "save" }
+  | { type: "save-as" };
 
 interface AppMenuBridge {
   onCommand(listener: (command: AppMenuCommand) => void): () => void;
@@ -23,6 +24,9 @@ async function handleCommand(command: AppMenuCommand): Promise<void> {
   switch (command.type) {
     case "save":
       if (store.project && !store.isSaving) await store.saveProject();
+      return;
+    case "save-as":
+      if (store.project && !store.isSaving) store.setSaveAsOpen(true);
       return;
     case "new-project":
       if (!store.project) return;

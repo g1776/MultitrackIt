@@ -141,4 +141,32 @@ describe("FakeProjectStorageAdapter", () => {
     expect(await adapter.listProjects()).toEqual([{ id: "p1", name: "Song A", updatedAt: 0 }]);
     expect(await adapter.loadProject("unknown")).toBeNull();
   });
+
+  it("lists the most recently saved Project first", async () => {
+    const adapter = new FakeProjectStorageAdapter();
+    await adapter.saveProject(makeSnapshot({ id: "old", createdAt: 1 }), []);
+    await adapter.saveProject(makeSnapshot({ id: "new", createdAt: 2 }), []);
+
+    expect((await adapter.listProjects()).map((p) => p.id)).toEqual(["new", "old"]);
+  });
+
+  it("renames a saved Project", async () => {
+    const adapter = new FakeProjectStorageAdapter();
+    await adapter.saveProject(makeSnapshot({ id: "p1", name: "Song A" }), []);
+
+    await adapter.renameProject("p1", "Song B");
+
+    expect((await adapter.loadProject("p1"))!.snapshot.name).toBe("Song B");
+  });
+
+  it("deletes a saved Project", async () => {
+    const adapter = new FakeProjectStorageAdapter();
+    await adapter.saveProject(makeSnapshot({ id: "p1" }), []);
+
+    await adapter.deleteProject("p1");
+
+    expect(await adapter.loadProject("p1")).toBeNull();
+    expect(await adapter.listProjects()).toEqual([]);
+    await expect(adapter.deleteProject("p1")).rejects.toThrow();
+  });
 });

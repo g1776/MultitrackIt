@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type {
@@ -17,6 +17,12 @@ function projectsDir(): string {
 }
 
 function projectDir(id: string): string {
+  // Ids arrive over IPC, so they're checked rather than trusted: one holding
+  // a path separator or ".." would reach outside the projects directory —
+  // which matters most for delete.
+  if (!id || id !== path.basename(id) || id === "." || id === "..") {
+    throw new Error(`Invalid Project id: ${id}`);
+  }
   return path.join(projectsDir(), id);
 }
 
@@ -86,7 +92,23 @@ async function listProjects(): Promise<StoredProjectSummary[]> {
       }
     })
   );
-  return summaries.filter((s): s is StoredProjectSummary => s !== null);
+  return summaries
+    .filter((s): s is StoredProjectSummary => s !== null)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+async function renameProject(id: string, name: string): Promise<void> {
+  if (!name.trim()) throw new Error("A Project needs a name");
+  const file = path.join(projectDir(id), "project.json");
+  const snapshot: StoredProjectSnapshot = JSON.parse(await fs.readFile(file, "utf-8"));
+  await fs.writeFile(file, JSON.stringify({ ...snapshot, name: name.trim() }, null, 2), "utf-8");
+}
+
+/** To the Recycle Bin / Trash rather than gone for good: recorded Takes can't be re-recorded. */
+async function deleteProject(id: string): Promise<void> {
+  const dir = projectDir(id);
+  await fs.access(path.join(dir, "project.json"));
+  await shell.trashItem(dir);
 }
 
 /** The gitignored directory diagnostics reports are written to, relative to the repository root. */
@@ -145,6 +167,15 @@ ipcMain.handle("project:load", async (_event, id: string) => {
   return loaded;
 });
 ipcMain.handle("project:list", () => listProjects());
+// Both change what File > Open Recent shows, so the menu is rebuilt after.
+ipcMain.handle("project:rename", async (_event, id: string, name: string) => {
+  await renameProject(id, name);
+  void appMenu.rebuild().catch(() => undefined);
+});
+ipcMain.handle("project:delete", async (_event, id: string) => {
+  await deleteProject(id);
+  void appMenu.rebuild().catch(() => undefined);
+});
 
 // Each window's open Project has unsaved changes (as last reported by its
 // renderer). Only then is closing intercepted, so a window whose renderer
@@ -187,6 +218,25 @@ ipcMain.handle(
     return choice;
   }
 );
+
+ipcMain.handle("window:confirm-move-to-trash", async (event, projectName: string) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const bin = process.platform === "win32" ? "the Recycle Bin" : "the Trash";
+  const options = {
+    type: "warning" as const,
+    title: "MultitrackIt",
+    buttons: ["Delete", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    message: `Delete "${projectName}"?`,
+    detail: `The Project and all its recordings will be moved to ${bin}.`,
+  };
+  const { response } = win
+    ? await dialog.showMessageBox(win, options)
+    : await dialog.showMessageBox(options);
+  return response === 0;
+});
 
 ipcMain.on("window:confirm-close", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
