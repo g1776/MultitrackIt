@@ -52,7 +52,14 @@ ipcMain.handle("diagnostics:write", (_event, fileName: string, report: StoredDia
 );
 
 const library = new ProjectLibrary();
-const appMenu = new AppMenu(library);
+const appMenu = new AppMenu(library, (win, ignoreCache) => {
+  // Only a window with unsaved changes asks its renderer first (which can
+  // offer to Save). Any other reloads at once — including one whose page is
+  // broken and couldn't answer, which is often exactly why it's reloaded.
+  if (dirtyWindows.has(win)) win.webContents.send("app-menu:command", { type: "reload", ignoreCache });
+  else if (ignoreCache) win.webContents.reloadIgnoringCache();
+  else win.webContents.reload();
+});
 library.onRecentChanged = () => void appMenu.rebuild().catch(() => undefined);
 
 // Projects are addressed by their project file's path (ADR 0008); the
@@ -81,8 +88,9 @@ ipcMain.handle("project:choose-to-open", (event) =>
 // renderer). Only then is closing intercepted, so a window whose renderer
 // has nothing to lose — or has crashed — always closes normally.
 const dirtyWindows = new WeakSet<BrowserWindow>();
-// Windows whose renderer has resolved their unsaved changes and asked to close.
-const closeConfirmedWindows = new WeakSet<BrowserWindow>();
+// Windows whose renderer has resolved their unsaved changes and asked to
+// close or reload — so the unload that follows isn't questioned again.
+const unloadConfirmedWindows = new WeakSet<BrowserWindow>();
 // Set while the app is quitting, so a quit held up by a prompt still quits
 // once the prompt is answered (on macOS, closing the last window alone doesn't).
 let isQuitting = false;
@@ -141,9 +149,18 @@ ipcMain.handle("window:confirm-move-to-trash", async (event, projectName: string
 ipcMain.on("window:confirm-close", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return;
-  closeConfirmedWindows.add(win);
+  unloadConfirmedWindows.add(win);
   if (isQuitting) app.quit();
   else win.close();
+});
+
+// View > Reload, after the renderer has settled its unsaved changes.
+ipcMain.on("window:confirm-reload", (event, ignoreCache: boolean) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  unloadConfirmedWindows.add(win);
+  if (ignoreCache) win.webContents.reloadIgnoringCache();
+  else win.webContents.reload();
 });
 
 app.on("before-quit", () => {
@@ -166,7 +183,7 @@ function createWindow(): void {
   });
 
   win.on("close", (event) => {
-    if (!dirtyWindows.has(win) || closeConfirmedWindows.has(win)) return;
+    if (!dirtyWindows.has(win) || unloadConfirmedWindows.has(win)) return;
     // Hand the decision to the renderer, which can save before closing.
     event.preventDefault();
     win.webContents.send("window:close-requested");
@@ -175,7 +192,33 @@ function createWindow(): void {
   // trap the window open.
   win.webContents.on("render-process-gone", () => dirtyWindows.delete(win));
   win.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) dirtyWindows.delete(win);
+    if (!details.isMainFrame || details.isSameDocument) return;
+    // A fresh page has nothing unsaved, and nothing confirmed for it yet.
+    dirtyWindows.delete(win);
+    unloadConfirmedWindows.delete(win);
+  });
+  // The backstop for any unload the app didn't route through its own
+  // Save / Don't Save / Cancel prompt — a reload from DevTools, or the dev
+  // server's own full-page reload. The renderer's `beforeunload` holds the
+  // page while it has unsaved changes; this asks whether to let it go.
+  // (No Save here: the page is already on its way out and can't save.)
+  win.webContents.on("will-prevent-unload", (event) => {
+    if (unloadConfirmedWindows.has(win)) {
+      event.preventDefault();
+      return;
+    }
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning",
+      title: "MultitrackIt",
+      buttons: ["Discard Changes", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      message: "This Project has unsaved changes.",
+      detail: "Leaving this page now will discard them.",
+    });
+    if (choice === 0) event.preventDefault();
+    else isQuitting = false;
   });
 
   if (isDev && process.env.VITE_DEV_SERVER_URL) {

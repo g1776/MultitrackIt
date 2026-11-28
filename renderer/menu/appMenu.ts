@@ -1,5 +1,5 @@
 import { useProjectStore } from "../store/useProjectStore";
-import { confirmLeaveProject } from "./unsavedChanges";
+import { confirmLeaveProject, reloadWindow } from "./unsavedChanges";
 import { storage } from "../store/engine";
 
 /** Mirrors `AppMenuCommand` in `electron/ipcTypes.ts` (the renderer can't import across that rootDir). */
@@ -8,7 +8,8 @@ export type AppMenuCommand =
   | { type: "open" }
   | { type: "open-project"; path: string }
   | { type: "save" }
-  | { type: "save-as" };
+  | { type: "save-as" }
+  | { type: "reload"; ignoreCache: boolean };
 
 interface AppMenuBridge {
   onCommand(listener: (command: AppMenuCommand) => void): () => void;
@@ -64,6 +65,9 @@ async function handleCommand(command: AppMenuCommand): Promise<void> {
       return;
     case "open":
       await openProjectFromDisk();
+      return;
+    case "reload":
+      await reloadWindow(command.ignoreCache);
       return;
     case "open-project":
       await openProject(command.path);

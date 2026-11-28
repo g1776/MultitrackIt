@@ -45,7 +45,8 @@ export type AppMenuCommand =
   | { type: "open" }
   | { type: "open-project"; path: string }
   | { type: "save" }
-  | { type: "save-as" };
+  | { type: "save-as" }
+  | { type: "reload"; ignoreCache: boolean };
 
 /** The answer to "Save changes to this Project?" — asked before closing the window or leaving the Project. */
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";

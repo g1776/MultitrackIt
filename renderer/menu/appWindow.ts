@@ -7,6 +7,7 @@ interface AppWindowBridge {
   askUnsavedChanges(projectName: string): Promise<UnsavedChangesChoice>;
   onCloseRequested(listener: () => void): () => void;
   confirmClose(): void;
+  confirmReload(ignoreCache: boolean): void;
   confirmMoveToTrash(projectName: string): Promise<boolean>;
 }
 

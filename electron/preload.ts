@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld("appWindow", {
     return () => ipcRenderer.removeListener("window:close-requested", handler);
   },
   confirmClose: () => ipcRenderer.send("window:confirm-close"),
+  confirmReload: (ignoreCache: boolean) => ipcRenderer.send("window:confirm-reload", ignoreCache),
   confirmMoveToTrash: (projectName: string): Promise<boolean> =>
     ipcRenderer.invoke("window:confirm-move-to-trash", projectName),
 });
