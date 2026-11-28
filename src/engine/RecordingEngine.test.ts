@@ -1195,4 +1195,43 @@ describe("RecordingEngine", () => {
       expect(() => engine.loadSnapshot(snapshot)).toThrow();
     });
   });
+
+  // A Project's id names its folder on disk, and a Take's id names its media
+  // file — so ids must stay unique across app launches, not just within one.
+  describe("ids across app launches", () => {
+    /** A RecordingEngine from a freshly evaluated module, as after an app restart. */
+    async function engineAfterRestart(): Promise<RecordingEngine> {
+      vi.resetModules();
+      const { RecordingEngine: Fresh } = await import("./RecordingEngine");
+      return new Fresh(new FakeCaptureAdapter(), new FakePlaybackAdapter(), NO_LEAD_IN);
+    }
+
+    it("gives a Project created after a restart a different id from one created before", async () => {
+      const before = (await engineAfterRestart()).createProject("Song A");
+      const after = (await engineAfterRestart()).createProject("Song B");
+
+      expect(after.id).not.toBe(before.id);
+    });
+
+    it("never reuses a loaded Project's Track or Take ids for new recordings after a restart", async () => {
+      const first = await engineAfterRestart();
+      first.createProject("Song A");
+      await first.recordTake(undefined);
+      await first.stopRecording();
+      const snapshot = first.exportSnapshot();
+
+      const second = await engineAfterRestart();
+      // Start a scratch Project, abandon it, then open the saved one.
+      second.createProject("Scratch");
+      second.loadSnapshot(snapshot);
+      await second.recordTake(undefined);
+      await second.stopRecording();
+
+      const tracks = second.getActiveProject()!.tracks;
+      const trackIds = tracks.map((t) => t.id);
+      const takeIds = tracks.flatMap((t) => t.takes.map((take) => take.id));
+      expect(new Set(trackIds).size).toBe(trackIds.length);
+      expect(new Set(takeIds).size).toBe(takeIds.length);
+    });
+  });
 });

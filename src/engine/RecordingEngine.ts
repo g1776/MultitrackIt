@@ -18,10 +18,14 @@ import { computeMetronomeClicks, type MetronomeParams } from "./metronome";
 import { applyMasterLevel, clampMonitorLevel, MASTER_MONITOR_TARGET } from "./monitorMix";
 import type { ProjectSnapshot } from "../persistence/types";
 
-let idCounter = 0;
+/**
+ * Ids must be unique across app launches, not just within one: a Project's id
+ * names its folder on disk and a Take's id names its media file, so an id
+ * reused after a restart would overwrite saved work. A per-process counter
+ * restarted at 1 each launch and did exactly that.
+ */
 function nextId(prefix: string): string {
-  idCounter += 1;
-  return `${prefix}-${idCounter}`;
+  return `${prefix}-${crypto.randomUUID()}`;
 }
 
 /**
