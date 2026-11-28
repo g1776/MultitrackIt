@@ -34,6 +34,8 @@ export interface MediaFile {
 export interface ProjectSummary {
   id: string;
   name: string;
+  /** The project file — how a saved Project is addressed: by where it is, not its id (ADR 0008). */
+  path: string;
   updatedAt: number;
 }
 
@@ -43,12 +45,21 @@ export interface ProjectSummary {
  * can be exercised in tests with a fake.
  */
 export interface ProjectStorageAdapter {
-  saveProject(snapshot: ProjectSnapshot, media: MediaFile[]): Promise<void>;
-  loadProject(id: string): Promise<{ snapshot: ProjectSnapshot; media: MediaFile[] } | null>;
-  /** Most recently saved first. */
+  /** Writes a Project to its project file (one this adapter handed out), with its media beside it. */
+  saveProject(path: string, snapshot: ProjectSnapshot, media: MediaFile[]): Promise<void>;
+  loadProject(path: string): Promise<{ snapshot: ProjectSnapshot; media: MediaFile[] } | null>;
+  /** Recently used Projects (and any from before ADR 0008), most recently saved first. */
   listProjects(): Promise<ProjectSummary[]>;
-  /** Renames a saved Project on disk without loading its media. */
-  renameProject(id: string, name: string): Promise<void>;
+  /** Renames a saved Project, on disk as well as inside its file, without loading its media. Resolves to its new path. */
+  renameProject(path: string, name: string): Promise<string>;
   /** Removes a saved Project — recoverably, where the platform allows (the Recycle Bin / Trash). */
-  deleteProject(id: string): Promise<void>;
+  deleteProject(path: string): Promise<void>;
+  /**
+   * Asks where to save a Project (a first Save, or Save As), suggesting a
+   * name. Resolves to the project file to write — whose name is the
+   * Project's name — or null if the user cancelled.
+   */
+  chooseSaveLocation(suggestedName: string, currentPath: string | null): Promise<string | null>;
+  /** Asks which project file to open (File > Open). Null if the user cancelled. */
+  chooseProjectToOpen(): Promise<string | null>;
 }

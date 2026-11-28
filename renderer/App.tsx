@@ -12,7 +12,6 @@ import { TrackList } from "./components/TrackList";
 import { VideoGrid } from "./components/VideoGrid";
 import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
-import { SaveAsDialog } from "./components/SaveAsDialog";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { subscribeToAppMenu } from "./menu/appMenu";
 import { subscribeToWindowClose } from "./menu/unsavedChanges";
@@ -104,8 +103,6 @@ export function App() {
       <div className="app__stage">
         {tracks.length === 0 && !isRecording ? <EmptyState /> : <VideoGrid tracks={tracks} />}
       </div>
-
-      <SaveAsDialog />
 
       <Toast message={error} onDismiss={clearError} />
     </main>

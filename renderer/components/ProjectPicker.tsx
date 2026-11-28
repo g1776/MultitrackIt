@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { FolderOpen, Pencil, Plus, Stethoscope, Trash2 } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
 import { confirmDeleteProject } from "../menu/appWindow";
+import { openProject, openProjectFromDisk } from "../menu/appMenu";
 import type { ProjectSummary } from "../../src/persistence/types";
 import { DEFAULT_BEATS_PER_BAR, DEFAULT_TEMPO_BPM } from "../../src/engine/RecordingEngine";
 import { MAX_BPM, MIN_BPM } from "../../src/ui/tempoControls";
@@ -19,7 +20,6 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
   const [beatsPerBar, setBeatsPerBar] = useState(DEFAULT_BEATS_PER_BAR);
   const savedProjects = useProjectStore((s) => s.savedProjects);
   const createProject = useProjectStore((s) => s.createProject);
-  const loadProject = useProjectStore((s) => s.loadProject);
 
   return (
     <div className="picker">
@@ -76,18 +76,28 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
         </form>
       </section>
 
-      {savedProjects.length > 0 && (
-        <section className="card picker__saved" aria-labelledby="saved-projects-title">
+      {/* Projects can be saved anywhere (ADR 0008), so this lists the ones
+          the app knows of — recently opened or saved — and File > Open
+          reaches the rest. */}
+      <section className="card picker__saved" aria-labelledby="saved-projects-title">
+        <div className="picker__saved-header">
           <h3 className="section-title" id="saved-projects-title">
-            Saved Projects
+            Recent Projects
           </h3>
+          <button type="button" className="btn--sm" onClick={() => void openProjectFromDisk()}>
+            <FolderOpen size={14} aria-hidden /> Open…
+          </button>
+        </div>
+        {savedProjects.length > 0 ? (
           <ul className="project-list">
             {savedProjects.map((p) => (
-              <SavedProjectRow key={p.id} project={p} onOpen={() => void loadProject(p.id)} />
+              <SavedProjectRow key={p.path} project={p} onOpen={() => void openProject(p.path)} />
             ))}
           </ul>
-        </section>
-      )}
+        ) : (
+          <p className="hint">Projects you save or open show up here.</p>
+        )}
+      </section>
 
       <div className="picker__footer">
         <button type="button" className="btn--quiet btn--sm" onClick={onOpenDiagnostics}>
@@ -102,8 +112,8 @@ const savedAtFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", 
 
 /**
  * One saved Project: open it, rename it in place, or delete it (to the
- * Recycle Bin / Trash, after a confirm). The date tells apart Projects that
- * share a name.
+ * Recycle Bin / Trash, after a confirm). The date and folder tell apart
+ * Projects that share a name.
  */
 function SavedProjectRow({ project, onOpen }: { project: ProjectSummary; onOpen: () => void }) {
   const renameSavedProject = useProjectStore((s) => s.renameSavedProject);
@@ -120,20 +130,20 @@ function SavedProjectRow({ project, onOpen }: { project: ProjectSummary; onOpen:
 
   function commitRename() {
     if (!cancelled.current && draft !== null && draft.trim() && draft.trim() !== project.name) {
-      void renameSavedProject(project.id, draft);
+      void renameSavedProject(project.path, draft);
     }
     setDraft(null);
   }
 
   async function remove() {
-    if (await confirmDeleteProject(project.name)) await deleteSavedProject(project.id);
+    if (await confirmDeleteProject(project.name)) await deleteSavedProject(project.path);
   }
 
   return (
     <li>
       <div className="project-list__info">
         {draft === null ? (
-          <span className="project-list__name" title={project.name}>
+          <span className="project-list__name" title={project.path}>
             {project.name}
           </span>
         ) : (
@@ -154,7 +164,9 @@ function SavedProjectRow({ project, onOpen }: { project: ProjectSummary; onOpen:
             }}
           />
         )}
-        <span className="project-list__date">Saved {savedAtFormat.format(project.updatedAt)}</span>
+        <span className="project-list__date" title={project.path}>
+          Saved {savedAtFormat.format(project.updatedAt)} · {folderOf(project.path)}
+        </span>
       </div>
       <div className="project-list__actions">
         <button
@@ -181,4 +193,10 @@ function SavedProjectRow({ project, onOpen }: { project: ProjectSummary; onOpen:
       </div>
     </li>
   );
+}
+
+/** The folder a project file sits in, for telling apart same-named Projects. */
+function folderOf(projectPath: string): string {
+  const parts = projectPath.split(/[\\/]/);
+  return parts.slice(0, -1).join(projectPath.includes("\\") ? "\\" : "/");
 }

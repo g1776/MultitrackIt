@@ -1,65 +1,23 @@
-import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
-import path from "node:path";
-import fs from "node:fs/promises";
+import { BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
 import type { AppMenuCommand, StoredProjectSummary } from "./ipcTypes";
+import type { ProjectLibrary } from "./projectLibrary";
 
-/** How many Projects File > Open Recent remembers. */
-const MAX_RECENT = 10;
-
-interface RecentEntry {
-  id: string;
-  openedAt: number;
-}
-
-function recentFile(): string {
-  return path.join(app.getPath("userData"), "recent.json");
-}
-
-async function readRecent(): Promise<RecentEntry[]> {
-  try {
-    const parsed: unknown = JSON.parse(await fs.readFile(recentFile(), "utf-8"));
-    return Array.isArray(parsed)
-      ? parsed.filter((e): e is RecentEntry => typeof e?.id === "string" && typeof e?.openedAt === "number")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-async function writeRecent(entries: RecentEntry[]): Promise<void> {
-  await fs.mkdir(path.dirname(recentFile()), { recursive: true });
-  await fs.writeFile(recentFile(), JSON.stringify(entries), "utf-8");
-}
-
-/** Moves (or adds) a Project to the top of the recent list, most recent first. */
-export function withRecentProject(entries: RecentEntry[], id: string, now: number): RecentEntry[] {
-  return [{ id, openedAt: now }, ...entries.filter((e) => e.id !== id)].slice(0, MAX_RECENT);
-}
+/** How many Projects File > Open Recent shows (the home screen lists more). */
+const MENU_RECENT = 10;
 
 /**
- * Owns the native application menu: File (New Project, Open Recent, Save, Save As)
- * plus the standard Edit/View/Window menus. Menu picks are forwarded to the
- * renderer as `AppMenuCommand`s — the renderer decides what they mean (e.g.
- * confirming before discarding unsaved changes), the menu only asks.
+ * Owns the native application menu: File (New Project, Open, Open Recent,
+ * Save, Save As) plus the standard Edit/View/Window menus. Menu picks are
+ * forwarded to the renderer as `AppMenuCommand`s — the renderer decides what
+ * they mean (e.g. confirming before discarding unsaved changes), the menu
+ * only asks.
  */
 export class AppMenu {
-  constructor(private readonly listProjects: () => Promise<StoredProjectSummary[]>) {}
-
-  /** Records a Project as just opened or saved, then rebuilds the menu. */
-  async noteProjectUsed(id: string): Promise<void> {
-    await writeRecent(withRecentProject(await readRecent(), id, Date.now()));
-    await this.rebuild();
-  }
+  constructor(private readonly library: ProjectLibrary) {}
 
   async rebuild(): Promise<void> {
-    const [recent, projects] = await Promise.all([readRecent(), this.listProjects()]);
-    const byId = new Map(projects.map((p) => [p.id, p]));
-    // Projects deleted from disk since they were opened simply drop out.
-    const recentProjects = recent.flatMap((e) => {
-      const project = byId.get(e.id);
-      return project ? [project] : [];
-    });
-    Menu.setApplicationMenu(Menu.buildFromTemplate(this.template(recentProjects)));
+    const recent = (await this.library.listRecent()).slice(0, MENU_RECENT);
+    Menu.setApplicationMenu(Menu.buildFromTemplate(this.template(recent)));
   }
 
   private send(command: AppMenuCommand): void {
@@ -76,16 +34,16 @@ export class AppMenu {
             ...recentProjects.map(
               (p, i): MenuItemConstructorOptions => ({
                 label: `${i < 9 ? `&${i + 1} ` : ""}${p.name.replace(/&/g, "&&")}`,
-                click: () => this.send({ type: "open-project", id: p.id }),
+                // The path tells apart Projects that share a name.
+                sublabel: p.path,
+                toolTip: p.path,
+                click: () => this.send({ type: "open-project", path: p.path }),
               })
             ),
             { type: "separator" },
             {
               label: "Clear Recently Opened",
-              click: async () => {
-                await writeRecent([]);
-                await this.rebuild();
-              },
+              click: () => void this.library.clearRecent(),
             },
           ];
 
@@ -98,6 +56,11 @@ export class AppMenu {
             label: "&New Project",
             accelerator: "CmdOrCtrl+N",
             click: () => this.send({ type: "new-project" }),
+          },
+          {
+            label: "&Open…",
+            accelerator: "CmdOrCtrl+O",
+            click: () => this.send({ type: "open" }),
           },
           { label: "Open &Recent", submenu: openRecent },
           { type: "separator" },

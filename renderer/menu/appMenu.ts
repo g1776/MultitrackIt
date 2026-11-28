@@ -1,10 +1,12 @@
 import { useProjectStore } from "../store/useProjectStore";
 import { confirmLeaveProject } from "./unsavedChanges";
+import { storage } from "../store/engine";
 
 /** Mirrors `AppMenuCommand` in `electron/ipcTypes.ts` (the renderer can't import across that rootDir). */
 export type AppMenuCommand =
   | { type: "new-project" }
-  | { type: "open-project"; id: string }
+  | { type: "open" }
+  | { type: "open-project"; path: string }
   | { type: "save" }
   | { type: "save-as" };
 
@@ -19,6 +21,34 @@ declare global {
   }
 }
 
+/**
+ * Opens the Project at `path`, first settling the open one's unsaved
+ * changes. Reopening the Project that's already open does nothing.
+ */
+export async function openProject(path: string): Promise<void> {
+  const { projectPath } = useProjectStore.getState();
+  if (projectPath !== null && samePathLoosely(projectPath, path)) return;
+  if (await confirmLeaveProject()) await useProjectStore.getState().loadProject(path);
+}
+
+/** File > Open: asks for a project file, then opens it. */
+export async function openProjectFromDisk(): Promise<void> {
+  let path: string | null;
+  try {
+    path = await storage.chooseProjectToOpen();
+  } catch (e) {
+    useProjectStore.setState({ error: (e as Error).message });
+    return;
+  }
+  if (path) await openProject(path);
+}
+
+/** Paths from the same main process, compared without regard to case or separator. */
+function samePathLoosely(a: string, b: string): boolean {
+  const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+  return norm(a) === norm(b);
+}
+
 async function handleCommand(command: AppMenuCommand): Promise<void> {
   const store = useProjectStore.getState();
   switch (command.type) {
@@ -26,15 +56,17 @@ async function handleCommand(command: AppMenuCommand): Promise<void> {
       if (store.project && !store.isSaving) await store.saveProject();
       return;
     case "save-as":
-      if (store.project && !store.isSaving) store.setSaveAsOpen(true);
+      if (store.project && !store.isSaving) await store.saveProjectAs();
       return;
     case "new-project":
       if (!store.project) return;
       if (await confirmLeaveProject()) await useProjectStore.getState().closeProject();
       return;
+    case "open":
+      await openProjectFromDisk();
+      return;
     case "open-project":
-      if (store.project?.id === command.id) return;
-      if (await confirmLeaveProject()) await useProjectStore.getState().loadProject(command.id);
+      await openProject(command.path);
       return;
   }
 }

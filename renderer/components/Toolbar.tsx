@@ -22,7 +22,7 @@ export function Toolbar({
   const isSaving = useProjectStore((s) => s.isSaving);
   const isDirty = useProjectStore((s) => s.isDirty);
   const renameProject = useProjectStore((s) => s.renameProject);
-  const setSaveAsOpen = useProjectStore((s) => s.setSaveAsOpen);
+  const saveProjectAs = useProjectStore((s) => s.saveProjectAs);
   const trackCount = useProjectStore((s) => s.project?.tracks.length ?? 0);
 
   const isRecording = useTransportStore((s) => s.isRecording);
@@ -70,7 +70,7 @@ export function Toolbar({
         <button
           type="button"
           className="btn--quiet btn--sm"
-          onClick={() => setSaveAsOpen(true)}
+          onClick={() => void saveProjectAs()}
           disabled={isSaving}
           aria-label="Save As"
           title="Save a copy as… (Ctrl+Shift+S)"

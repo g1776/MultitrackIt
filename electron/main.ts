@@ -1,115 +1,16 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type {
   StoredDiagnosticsReport,
   StoredMediaFile,
   StoredProjectSnapshot,
-  StoredProjectSummary,
   UnsavedChangesChoice,
 } from "./ipcTypes";
 import { AppMenu } from "./appMenu";
+import { ProjectLibrary } from "./projectLibrary";
 
 const isDev = !app.isPackaged;
-
-function projectsDir(): string {
-  return path.join(app.getPath("userData"), "projects");
-}
-
-function projectDir(id: string): string {
-  // Ids arrive over IPC, so they're checked rather than trusted: one holding
-  // a path separator or ".." would reach outside the projects directory —
-  // which matters most for delete.
-  if (!id || id !== path.basename(id) || id === "." || id === "..") {
-    throw new Error(`Invalid Project id: ${id}`);
-  }
-  return path.join(projectsDir(), id);
-}
-
-async function saveProject(snapshot: StoredProjectSnapshot, media: StoredMediaFile[]): Promise<void> {
-  const dir = projectDir(snapshot.id);
-  const mediaDir = path.join(dir, "media");
-  await fs.mkdir(mediaDir, { recursive: true });
-  await fs.writeFile(path.join(dir, "project.json"), JSON.stringify(snapshot, null, 2), "utf-8");
-  // Recorded alongside the files themselves so a file's original MIME type
-  // survives the round trip exactly, rather than being re-guessed from its
-  // extension on load (lossy for anything the guess table doesn't cover).
-  const manifest: Record<string, string> = Object.fromEntries(
-    media.map((file) => [file.ref, file.mimeType])
-  );
-  await fs.writeFile(path.join(mediaDir, "manifest.json"), JSON.stringify(manifest), "utf-8");
-  await Promise.all(
-    media.map((file) => fs.writeFile(path.join(mediaDir, file.ref), Buffer.from(file.bytes)))
-  );
-}
-
-async function loadProject(
-  id: string
-): Promise<{ snapshot: StoredProjectSnapshot; media: StoredMediaFile[] } | null> {
-  const dir = projectDir(id);
-  let raw: string;
-  try {
-    raw = await fs.readFile(path.join(dir, "project.json"), "utf-8");
-  } catch {
-    return null;
-  }
-  const snapshot: StoredProjectSnapshot = JSON.parse(raw);
-
-  const mediaDir = path.join(dir, "media");
-  const manifest: Record<string, string> = JSON.parse(
-    await fs.readFile(path.join(mediaDir, "manifest.json"), "utf-8")
-  );
-  const fileNames = (await fs.readdir(mediaDir)).filter((name) => name !== "manifest.json");
-  const media: StoredMediaFile[] = await Promise.all(
-    fileNames.map(async (ref) => {
-      const buffer = await fs.readFile(path.join(mediaDir, ref));
-      return {
-        ref,
-        bytes: buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
-        mimeType: manifest[ref] ?? "application/octet-stream",
-      };
-    })
-  );
-  return { snapshot, media };
-}
-
-async function listProjects(): Promise<StoredProjectSummary[]> {
-  let ids: string[];
-  try {
-    ids = await fs.readdir(projectsDir());
-  } catch {
-    return [];
-  }
-  const summaries = await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const raw = await fs.readFile(path.join(projectDir(id), "project.json"), "utf-8");
-        const stat = await fs.stat(path.join(projectDir(id), "project.json"));
-        const snapshot: StoredProjectSnapshot = JSON.parse(raw);
-        return { id: snapshot.id, name: snapshot.name, updatedAt: stat.mtimeMs };
-      } catch {
-        return null;
-      }
-    })
-  );
-  return summaries
-    .filter((s): s is StoredProjectSummary => s !== null)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-}
-
-async function renameProject(id: string, name: string): Promise<void> {
-  if (!name.trim()) throw new Error("A Project needs a name");
-  const file = path.join(projectDir(id), "project.json");
-  const snapshot: StoredProjectSnapshot = JSON.parse(await fs.readFile(file, "utf-8"));
-  await fs.writeFile(file, JSON.stringify({ ...snapshot, name: name.trim() }, null, 2), "utf-8");
-}
-
-/** To the Recycle Bin / Trash rather than gone for good: recorded Takes can't be re-recorded. */
-async function deleteProject(id: string): Promise<void> {
-  const dir = projectDir(id);
-  await fs.access(path.join(dir, "project.json"));
-  await shell.trashItem(dir);
-}
 
 /** The gitignored directory diagnostics reports are written to, relative to the repository root. */
 const DIAGNOSTICS_DIR_NAME = "diagnostics";
@@ -150,32 +51,31 @@ ipcMain.handle("diagnostics:write", (_event, fileName: string, report: StoredDia
   writeDiagnosticsReport(fileName, report)
 );
 
-const appMenu = new AppMenu(listProjects);
+const library = new ProjectLibrary();
+const appMenu = new AppMenu(library);
+library.onRecentChanged = () => void appMenu.rebuild().catch(() => undefined);
 
-// Saving or loading a Project is what makes it "recent" for File > Open
-// Recent. A failure to update the recent list never fails the save/load.
+// Projects are addressed by their project file's path (ADR 0008); the
+// library refuses any path it didn't hand out itself.
 ipcMain.handle(
   "project:save",
-  async (_event, snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) => {
-    await saveProject(snapshot, media);
-    void appMenu.noteProjectUsed(snapshot.id).catch(() => undefined);
-  }
+  (_event, projectFile: string, snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) =>
+    library.save(projectFile, snapshot, media)
 );
-ipcMain.handle("project:load", async (_event, id: string) => {
-  const loaded = await loadProject(id);
-  if (loaded) void appMenu.noteProjectUsed(id).catch(() => undefined);
-  return loaded;
-});
-ipcMain.handle("project:list", () => listProjects());
-// Both change what File > Open Recent shows, so the menu is rebuilt after.
-ipcMain.handle("project:rename", async (_event, id: string, name: string) => {
-  await renameProject(id, name);
-  void appMenu.rebuild().catch(() => undefined);
-});
-ipcMain.handle("project:delete", async (_event, id: string) => {
-  await deleteProject(id);
-  void appMenu.rebuild().catch(() => undefined);
-});
+ipcMain.handle("project:load", (_event, projectFile: string) => library.load(projectFile));
+ipcMain.handle("project:list", () => library.listProjects());
+ipcMain.handle("project:rename", (_event, projectFile: string, name: string) =>
+  library.rename(projectFile, name)
+);
+ipcMain.handle("project:delete", (_event, projectFile: string) => library.delete(projectFile));
+ipcMain.handle(
+  "project:choose-save-location",
+  (event, suggestedName: string, currentFile: string | null) =>
+    library.chooseSaveLocation(BrowserWindow.fromWebContents(event.sender), suggestedName, currentFile)
+);
+ipcMain.handle("project:choose-to-open", (event) =>
+  library.chooseProjectToOpen(BrowserWindow.fromWebContents(event.sender))
+);
 
 // Each window's open Project has unsaved changes (as last reported by its
 // renderer). Only then is closing intercepted, so a window whose renderer

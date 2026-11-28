@@ -31,9 +31,9 @@ export async function resolveUnsavedChanges(): Promise<boolean> {
     case "cancel":
       return false;
     case "save":
-      await useProjectStore.getState().saveProject();
-      // A failed save has already surfaced its error; stay so nothing is lost.
-      return !useProjectStore.getState().isDirty && useProjectStore.getState().error === null;
+      // False when the Save dialog was cancelled or the save failed (its
+      // error already surfaced): either way, stay so nothing is lost.
+      return useProjectStore.getState().saveProject();
   }
 }
 

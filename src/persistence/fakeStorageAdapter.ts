@@ -1,30 +1,47 @@
 import type { MediaFile, ProjectSnapshot, ProjectStorageAdapter, ProjectSummary } from "./types";
 
-/** In-memory storage adapter for tests: no real disk I/O. */
+/**
+ * In-memory storage adapter for tests: no real disk I/O. Projects are keyed
+ * by path, as on disk; the dialogs answer with whatever the test queued.
+ */
 export class FakeProjectStorageAdapter implements ProjectStorageAdapter {
   private saved = new Map<string, { snapshot: ProjectSnapshot; media: MediaFile[] }>();
+  /** What the next `chooseSaveLocation` / `chooseProjectToOpen` calls answer (null = cancelled). */
+  nextSaveLocations: (string | null)[] = [];
+  nextProjectsToOpen: (string | null)[] = [];
 
-  async saveProject(snapshot: ProjectSnapshot, media: MediaFile[]): Promise<void> {
-    this.saved.set(snapshot.id, { snapshot, media });
+  async saveProject(path: string, snapshot: ProjectSnapshot, media: MediaFile[]): Promise<void> {
+    this.saved.set(path, { snapshot, media });
   }
 
-  async loadProject(id: string): Promise<{ snapshot: ProjectSnapshot; media: MediaFile[] } | null> {
-    return this.saved.get(id) ?? null;
+  async loadProject(path: string): Promise<{ snapshot: ProjectSnapshot; media: MediaFile[] } | null> {
+    return this.saved.get(path) ?? null;
   }
 
   async listProjects(): Promise<ProjectSummary[]> {
-    return Array.from(this.saved.values())
-      .map(({ snapshot }) => ({ id: snapshot.id, name: snapshot.name, updatedAt: snapshot.createdAt }))
+    return Array.from(this.saved.entries())
+      .map(([path, { snapshot }]) => ({ id: snapshot.id, name: snapshot.name, path, updatedAt: snapshot.createdAt }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async renameProject(id: string, name: string): Promise<void> {
-    const saved = this.saved.get(id);
-    if (!saved) throw new Error(`Project ${id} not found`);
-    this.saved.set(id, { ...saved, snapshot: { ...saved.snapshot, name } });
+  async renameProject(path: string, name: string): Promise<string> {
+    const saved = this.saved.get(path);
+    if (!saved) throw new Error(`No Project at ${path}`);
+    const newPath = path.replace(/[^/\\]+$/, `${name}.mtproj`);
+    this.saved.delete(path);
+    this.saved.set(newPath, { ...saved, snapshot: { ...saved.snapshot, name } });
+    return newPath;
   }
 
-  async deleteProject(id: string): Promise<void> {
-    if (!this.saved.delete(id)) throw new Error(`Project ${id} not found`);
+  async deleteProject(path: string): Promise<void> {
+    if (!this.saved.delete(path)) throw new Error(`No Project at ${path}`);
+  }
+
+  async chooseSaveLocation(_suggestedName: string, _currentPath: string | null): Promise<string | null> {
+    return this.nextSaveLocations.shift() ?? null;
+  }
+
+  async chooseProjectToOpen(): Promise<string | null> {
+    return this.nextProjectsToOpen.shift() ?? null;
   }
 }

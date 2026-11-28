@@ -2,7 +2,11 @@ import { create } from "zustand";
 import type { Project } from "../../src/engine/types";
 import type { ProjectSummary } from "../../src/persistence/types";
 import { createBlobUrlMediaRef, fetchBlobUrlMedia } from "../../src/adapters/mediaCodec";
-import { prepareSnapshotForSave, rehydrateSnapshot } from "../../src/persistence/projectPersistence";
+import {
+  prepareSnapshotForSave,
+  projectNameFromPath,
+  rehydrateSnapshot,
+} from "../../src/persistence/projectPersistence";
 import { projectFingerprint } from "../../src/persistence/unsavedChanges";
 import { clampMonitorLevel } from "../../src/engine/monitorMix";
 import { clampBpm } from "../../src/ui/tempoControls";
@@ -24,27 +28,32 @@ interface ProjectState {
   savedFingerprint: string | null;
   /** True when the open Project differs from what was last saved (or loaded). Derived; never set directly. */
   isDirty: boolean;
+  /** Where the open Project is saved — its project file (ADR 0008). Null until its first save. */
+  projectPath: string | null;
 
   refreshProject: () => void;
   refreshSavedProjects: () => Promise<void>;
   createProject: (name: string, tempo: { bpm?: number; beatsPerBar?: number }) => void;
-  saveProject: () => Promise<void>;
   /**
-   * Saves a copy of the open Project under a new name and id, and carries on
-   * in the copy — the original stays as it was last saved. Resolves true on
-   * success.
+   * Saves the open Project to its project file — asking where first, if it
+   * has never been saved. Resolves true once saved; false if the user
+   * cancelled the Save dialog or the save failed (which surfaces in `error`).
    */
-  saveProjectAs: (name: string) => Promise<boolean>;
+  saveProject: () => Promise<boolean>;
+  /**
+   * Asks for a new name and location, saves a copy of the open Project there
+   * under a new id, and carries on in the copy — the original stays as it
+   * was last saved. Resolves true on success, as `saveProject`.
+   */
+  saveProjectAs: () => Promise<boolean>;
   /** Renames the open Project. Like any other change, it's written on the next save. */
   renameProject: (name: string) => void;
   /** Renames a saved Project on disk (from the home screen, where none is open). */
-  renameSavedProject: (id: string, name: string) => Promise<void>;
+  renameSavedProject: (path: string, name: string) => Promise<void>;
   /** Moves a saved Project to the Recycle Bin / Trash. Callers confirm first. */
-  deleteSavedProject: (id: string) => Promise<void>;
-  /** Whether the Save As dialog is showing — state here so the File menu can open it. */
-  isSaveAsOpen: boolean;
-  setSaveAsOpen: (open: boolean) => void;
-  loadProject: (id: string) => Promise<void>;
+  deleteSavedProject: (path: string) => Promise<void>;
+  /** Opens the Project saved at `path` (a project file). Callers settle unsaved changes first. */
+  loadProject: (path: string) => Promise<void>;
   renameTrack: (trackId: string, name: string) => void;
   selectTake: (trackId: string, takeId: string) => void;
   importGuide: (mediaRef: string) => void;
@@ -149,7 +158,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   error: null,
   savedFingerprint: null,
   isDirty: false,
-  isSaveAsOpen: false,
+  projectPath: null,
 
   refreshProject: () => {
     set({ project: snapshotProject(engine.getActiveProject()) });
@@ -172,42 +181,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set({ error: (e as Error).message });
       return;
     }
-    set({ monitorMixLevels: {}, savedFingerprint: currentFingerprint() });
+    set({ monitorMixLevels: {}, savedFingerprint: currentFingerprint(), projectPath: null });
     get().refreshProject();
   },
 
   saveProject: async () => {
+    const current = get().projectPath;
+    if (!current) return saveToNewLocation(set, get, { asCopy: false });
     set({ error: null, isSaving: true });
     try {
       // A tempo change still waiting to regenerate the Metronome would
       // otherwise be saved against the stale click.
       flushPendingMetronomeRegenerate();
       const snapshot = engine.exportSnapshot();
-      await writeSnapshot(snapshot);
+      await writeSnapshot(current, snapshot);
       // Taken from what was actually written, so a change made while the
       // save was in flight still reads as unsaved afterwards.
       set({ savedFingerprint: projectFingerprint(snapshot) });
-      await get().refreshSavedProjects();
-    } catch (e) {
-      set({ error: (e as Error).message });
-    } finally {
-      set({ isSaving: false });
-    }
-  },
-
-  saveProjectAs: async (name) => {
-    if (!name.trim()) return false;
-    set({ error: null, isSaving: true });
-    try {
-      flushPendingMetronomeRegenerate();
-      const identity = { id: newProjectId(), name: name.trim(), createdAt: Date.now() };
-      const snapshot = { ...engine.exportSnapshot(), ...identity };
-      // Written first, and the open Project only becomes the copy once that
-      // succeeded — a failed Save As leaves you where you were.
-      await writeSnapshot(snapshot);
-      engine.adoptProjectIdentity(identity);
-      set({ savedFingerprint: projectFingerprint(snapshot) });
-      get().refreshProject();
       await get().refreshSavedProjects();
       return true;
     } catch (e) {
@@ -218,45 +208,46 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
+  saveProjectAs: () => saveToNewLocation(set, get, { asCopy: true }),
+
   renameProject: (name) => {
     if (!name.trim()) return;
     guarded(set, () => engine.renameProject(name));
   },
 
-  renameSavedProject: async (id, name) => {
+  renameSavedProject: async (path, name) => {
     if (!name.trim()) return;
     set({ error: null });
     try {
-      await storage.renameProject(id, name.trim());
+      await storage.renameProject(path, name.trim());
     } catch (e) {
       set({ error: `Couldn't rename the Project: ${(e as Error).message}` });
     }
     await get().refreshSavedProjects();
   },
 
-  deleteSavedProject: async (id) => {
+  deleteSavedProject: async (path) => {
     set({ error: null });
     try {
-      await storage.deleteProject(id);
+      await storage.deleteProject(path);
     } catch (e) {
       set({ error: `Couldn't delete the Project: ${(e as Error).message}` });
     }
     await get().refreshSavedProjects();
   },
 
-  setSaveAsOpen: (open) => set({ isSaveAsOpen: open }),
-
-  loadProject: async (id) => {
+  loadProject: async (path) => {
     set({ error: null });
     try {
       if (engine.getStatus() !== "idle") await engine.stop();
-      const saved = await storage.loadProject(id);
-      if (!saved) throw new Error(`Project ${id} not found`);
+      const saved = await storage.loadProject(path);
+      if (!saved) throw new Error(`Couldn't open the Project at ${path} — it may have been moved or deleted.`);
       const snapshot = rehydrateSnapshot(saved, createBlobUrlMediaRef);
       engine.loadSnapshot(snapshot);
       set({
         monitorMixLevels: Object.fromEntries(snapshot.monitorMix.map((m) => [m.targetId, m.level])),
         savedFingerprint: currentFingerprint(),
+        projectPath: path,
       });
       useTransportStore.getState().reset();
       get().refreshProject();
@@ -349,15 +340,61 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // Leaving anyway — a failed stop shouldn't trap the user in the Project.
     }
     useTransportStore.getState().reset();
-    set({ project: null, monitorMixLevels: {}, error: null, savedFingerprint: null, isSaveAsOpen: false });
+    set({ project: null, monitorMixLevels: {}, error: null, savedFingerprint: null, projectPath: null });
     await get().refreshSavedProjects();
   },
 }));
 
-/** Writes a snapshot of live media (blob: URLs) to storage, under the snapshot's own id. */
-async function writeSnapshot(snapshot: ProjectSnapshot): Promise<void> {
+/** Writes a snapshot of live media (blob: URLs) to the project file at `path`. */
+async function writeSnapshot(path: string, snapshot: ProjectSnapshot): Promise<void> {
   const prepared = await prepareSnapshotForSave(snapshot, fetchBlobUrlMedia);
-  await storage.saveProject(prepared.snapshot, prepared.media);
+  await storage.saveProject(path, prepared.snapshot, prepared.media);
+}
+
+/**
+ * Asks where to save, then saves there: a never-saved Project's first Save,
+ * or (as a copy, under a new id) Save As. The name given in the dialog
+ * becomes the Project's name. The file is written before the open Project
+ * takes on its new name and location, so a failed save leaves it as it was.
+ */
+async function saveToNewLocation(
+  set: (partial: Partial<ProjectState>) => void,
+  get: () => ProjectState,
+  { asCopy }: { asCopy: boolean }
+): Promise<boolean> {
+  const project = engine.getActiveProject();
+  if (!project) return false;
+  set({ error: null });
+  const suggestedName = asCopy ? `${project.name} copy` : project.name;
+  let path: string | null;
+  try {
+    path = await storage.chooseSaveLocation(suggestedName, get().projectPath);
+  } catch (e) {
+    set({ error: (e as Error).message });
+    return false;
+  }
+  if (!path) return false;
+
+  set({ isSaving: true });
+  try {
+    flushPendingMetronomeRegenerate();
+    const name = projectNameFromPath(path);
+    const identity = asCopy
+      ? { id: newProjectId(), name, createdAt: Date.now() }
+      : { id: project.id, name, createdAt: project.createdAt };
+    const snapshot = { ...engine.exportSnapshot(), ...identity };
+    await writeSnapshot(path, snapshot);
+    engine.adoptProjectIdentity(identity);
+    set({ savedFingerprint: projectFingerprint(snapshot), projectPath: path });
+    get().refreshProject();
+    await get().refreshSavedProjects();
+    return true;
+  } catch (e) {
+    set({ error: (e as Error).message });
+    return false;
+  } finally {
+    set({ isSaving: false });
+  }
 }
 
 function currentFingerprint(): string | null {

@@ -30,6 +30,8 @@ export interface StoredDiagnosticsReport {
 export interface StoredProjectSummary {
   id: string;
   name: string;
+  /** The project file — how a saved Project is addressed (ADR 0008). */
+  path: string;
   updatedAt: number;
 }
 
@@ -40,7 +42,8 @@ export interface StoredProjectSummary {
  */
 export type AppMenuCommand =
   | { type: "new-project" }
-  | { type: "open-project"; id: string }
+  | { type: "open" }
+  | { type: "open-project"; path: string }
   | { type: "save" }
   | { type: "save-as" };
 

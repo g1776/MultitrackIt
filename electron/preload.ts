@@ -11,12 +11,16 @@ import type {
 } from "./ipcTypes";
 
 contextBridge.exposeInMainWorld("projectStorage", {
-  saveProject: (snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) =>
-    ipcRenderer.invoke("project:save", snapshot, media),
-  loadProject: (id: string) => ipcRenderer.invoke("project:load", id),
+  saveProject: (projectFile: string, snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) =>
+    ipcRenderer.invoke("project:save", projectFile, snapshot, media),
+  loadProject: (projectFile: string) => ipcRenderer.invoke("project:load", projectFile),
   listProjects: () => ipcRenderer.invoke("project:list"),
-  renameProject: (id: string, name: string) => ipcRenderer.invoke("project:rename", id, name),
-  deleteProject: (id: string) => ipcRenderer.invoke("project:delete", id),
+  renameProject: (projectFile: string, name: string) =>
+    ipcRenderer.invoke("project:rename", projectFile, name),
+  deleteProject: (projectFile: string) => ipcRenderer.invoke("project:delete", projectFile),
+  chooseSaveLocation: (suggestedName: string, currentFile: string | null) =>
+    ipcRenderer.invoke("project:choose-save-location", suggestedName, currentFile),
+  chooseProjectToOpen: () => ipcRenderer.invoke("project:choose-to-open"),
 });
 
 // Diagnostics reports get their own bridge rather than joining the one
@@ -27,7 +31,7 @@ contextBridge.exposeInMainWorld("diagnosticsStorage", {
     ipcRenderer.invoke("diagnostics:write", fileName, report),
 });
 
-// Native menu picks (File > New Project / Open Recent / Save), delivered to
+// Native menu picks (File > New Project / Open / Open Recent / Save / Save As), delivered to
 // the renderer to act on. Returns an unsubscribe function.
 contextBridge.exposeInMainWorld("appMenu", {
   onCommand: (listener: (command: AppMenuCommand) => void) => {

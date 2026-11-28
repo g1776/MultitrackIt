@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { prepareSnapshotForSave, rehydrateSnapshot } from "./projectPersistence";
+import { prepareSnapshotForSave, projectNameFromPath, rehydrateSnapshot } from "./projectPersistence";
 import { FakeProjectStorageAdapter } from "./fakeStorageAdapter";
 import type { ProjectSnapshot } from "./types";
 
@@ -130,43 +130,65 @@ describe("rehydrateSnapshot", () => {
   });
 });
 
+describe("projectNameFromPath", () => {
+  it("names a Project after its project file, on either platform's paths", () => {
+    expect(projectNameFromPath("C:\\Users\\me\\Music\\Danny Boy\\Danny Boy.mtproj")).toBe("Danny Boy");
+    expect(projectNameFromPath("/Users/me/Music/Rain/Rain.MTPROJ")).toBe("Rain");
+  });
+});
+
 describe("FakeProjectStorageAdapter", () => {
-  it("round-trips a saved Project through save/load/list", async () => {
+  it("round-trips a saved Project through save/load/list, by path", async () => {
     const adapter = new FakeProjectStorageAdapter();
     const snapshot = makeSnapshot({ id: "p1", name: "Song A" });
 
-    await adapter.saveProject(snapshot, []);
+    await adapter.saveProject("/Music/Song A/Song A.mtproj", snapshot, []);
 
-    expect(await adapter.loadProject("p1")).toEqual({ snapshot, media: [] });
-    expect(await adapter.listProjects()).toEqual([{ id: "p1", name: "Song A", updatedAt: 0 }]);
-    expect(await adapter.loadProject("unknown")).toBeNull();
+    expect(await adapter.loadProject("/Music/Song A/Song A.mtproj")).toEqual({ snapshot, media: [] });
+    expect(await adapter.listProjects()).toEqual([
+      { id: "p1", name: "Song A", path: "/Music/Song A/Song A.mtproj", updatedAt: 0 },
+    ]);
+    expect(await adapter.loadProject("/elsewhere.mtproj")).toBeNull();
   });
 
   it("lists the most recently saved Project first", async () => {
     const adapter = new FakeProjectStorageAdapter();
-    await adapter.saveProject(makeSnapshot({ id: "old", createdAt: 1 }), []);
-    await adapter.saveProject(makeSnapshot({ id: "new", createdAt: 2 }), []);
+    await adapter.saveProject("/old.mtproj", makeSnapshot({ id: "old", createdAt: 1 }), []);
+    await adapter.saveProject("/new.mtproj", makeSnapshot({ id: "new", createdAt: 2 }), []);
 
     expect((await adapter.listProjects()).map((p) => p.id)).toEqual(["new", "old"]);
   });
 
-  it("renames a saved Project", async () => {
+  it("renames a saved Project, moving it to a path named after it", async () => {
     const adapter = new FakeProjectStorageAdapter();
-    await adapter.saveProject(makeSnapshot({ id: "p1", name: "Song A" }), []);
+    await adapter.saveProject("/Music/Song A.mtproj", makeSnapshot({ id: "p1", name: "Song A" }), []);
 
-    await adapter.renameProject("p1", "Song B");
+    const newPath = await adapter.renameProject("/Music/Song A.mtproj", "Song B");
 
-    expect((await adapter.loadProject("p1"))!.snapshot.name).toBe("Song B");
+    expect(newPath).toBe("/Music/Song B.mtproj");
+    expect((await adapter.loadProject(newPath))!.snapshot.name).toBe("Song B");
+    expect(await adapter.loadProject("/Music/Song A.mtproj")).toBeNull();
   });
 
   it("deletes a saved Project", async () => {
     const adapter = new FakeProjectStorageAdapter();
-    await adapter.saveProject(makeSnapshot({ id: "p1" }), []);
+    await adapter.saveProject("/p1.mtproj", makeSnapshot({ id: "p1" }), []);
 
-    await adapter.deleteProject("p1");
+    await adapter.deleteProject("/p1.mtproj");
 
-    expect(await adapter.loadProject("p1")).toBeNull();
+    expect(await adapter.loadProject("/p1.mtproj")).toBeNull();
     expect(await adapter.listProjects()).toEqual([]);
-    await expect(adapter.deleteProject("p1")).rejects.toThrow();
+    await expect(adapter.deleteProject("/p1.mtproj")).rejects.toThrow();
+  });
+
+  it("answers its dialogs with what was queued, then as cancelled", async () => {
+    const adapter = new FakeProjectStorageAdapter();
+    adapter.nextSaveLocations = ["/Music/Rain/Rain.mtproj"];
+    adapter.nextProjectsToOpen = ["/Music/Song/Song.mtproj"];
+
+    expect(await adapter.chooseSaveLocation("Rain", null)).toBe("/Music/Rain/Rain.mtproj");
+    expect(await adapter.chooseSaveLocation("Rain", null)).toBeNull();
+    expect(await adapter.chooseProjectToOpen()).toBe("/Music/Song/Song.mtproj");
+    expect(await adapter.chooseProjectToOpen()).toBeNull();
   });
 });

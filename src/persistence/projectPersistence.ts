@@ -89,3 +89,13 @@ export function rehydrateSnapshot(
 
   return { ...saved.snapshot, tracks, guide };
 }
+
+/**
+ * A Project's name as given by its project file (ADR 0008): the file name,
+ * without its `.mtproj` extension. Takes either path separator, since the
+ * path comes from whichever platform's Save dialog.
+ */
+export function projectNameFromPath(path: string): string {
+  const fileName = path.split(/[\\/]/).pop() ?? path;
+  return fileName.replace(/\.mtproj$/i, "");
+}
