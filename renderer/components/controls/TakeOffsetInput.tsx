@@ -18,8 +18,8 @@ export function TakeOffsetInput({
   }
 
   return (
-    <label>
-      Offset (ms):{" "}
+    <label className="offset-input" title="Offset of the selected Take, in milliseconds">
+      Offset
       <input
         type="number"
         step={1}
@@ -28,8 +28,8 @@ export function TakeOffsetInput({
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         aria-label="Take Offset in milliseconds"
-        className="input-numeric"
       />
+      ms
     </label>
   );
 }

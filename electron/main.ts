@@ -7,6 +7,7 @@ import type {
   StoredProjectSnapshot,
   StoredProjectSummary,
 } from "./ipcTypes";
+import { AppMenu } from "./appMenu";
 
 const isDev = !app.isPackaged;
 
@@ -126,16 +127,32 @@ ipcMain.handle("diagnostics:write", (_event, fileName: string, report: StoredDia
   writeDiagnosticsReport(fileName, report)
 );
 
-ipcMain.handle("project:save", (_event, snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) =>
-  saveProject(snapshot, media)
+const appMenu = new AppMenu(listProjects);
+
+// Saving or loading a Project is what makes it "recent" for File > Open
+// Recent. A failure to update the recent list never fails the save/load.
+ipcMain.handle(
+  "project:save",
+  async (_event, snapshot: StoredProjectSnapshot, media: StoredMediaFile[]) => {
+    await saveProject(snapshot, media);
+    void appMenu.noteProjectUsed(snapshot.id).catch(() => undefined);
+  }
 );
-ipcMain.handle("project:load", (_event, id: string) => loadProject(id));
+ipcMain.handle("project:load", async (_event, id: string) => {
+  const loaded = await loadProject(id);
+  if (loaded) void appMenu.noteProjectUsed(id).catch(() => undefined);
+  return loaded;
+});
 ipcMain.handle("project:list", () => listProjects());
 
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: 1280,
+    height: 820,
+    // Below this the rail, mixer and video grid can't all stay usable.
+    minWidth: 720,
+    minHeight: 520,
+    backgroundColor: "#faf6ee",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -150,7 +167,10 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  void appMenu.rebuild();
+  createWindow();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

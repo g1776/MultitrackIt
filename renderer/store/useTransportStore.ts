@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { MetronomeClick } from "../../src/engine/metronome";
 import { engine } from "./engine";
-import { useProjectStore } from "./useProjectStore";
+import { flushPendingMetronomeRegenerate, useProjectStore } from "./useProjectStore";
 
 /**
  * Which phase of the recording lead-in is in progress, or null when none is:
@@ -70,6 +70,7 @@ export const useTransportStore = create<TransportState>((set, get) => ({
         await engine.stopRecording();
         set({ isRecording: false, recordingTrackId: undefined, livePreviewTrackId: undefined });
       } else {
+        flushPendingMetronomeRegenerate();
         await engine.recordTake(trackId);
         // trackId is undefined for "record onto a new Track" — resolve to
         // the Track the engine just created so the live preview knows which
@@ -90,6 +91,7 @@ export const useTransportStore = create<TransportState>((set, get) => ({
         await engine.stop();
         set({ isPlaying: false });
       } else {
+        flushPendingMetronomeRegenerate();
         await engine.play();
         set({ isPlaying: true });
       }

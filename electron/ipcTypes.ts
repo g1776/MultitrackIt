@@ -32,3 +32,13 @@ export interface StoredProjectSummary {
   name: string;
   updatedAt: number;
 }
+
+/**
+ * A pick from the native application menu (see `appMenu.ts`), forwarded to
+ * the renderer, which owns what it means — e.g. confirming before leaving a
+ * Project with unsaved changes.
+ */
+export type AppMenuCommand =
+  | { type: "new-project" }
+  | { type: "open-project"; id: string }
+  | { type: "save" };
