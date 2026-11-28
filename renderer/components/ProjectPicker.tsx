@@ -20,8 +20,8 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
   const loadProject = useProjectStore((s) => s.loadProject);
 
   return (
-    <>
-      <section className="card" aria-labelledby="new-project-title">
+    <div className="picker">
+      <section className="card picker__new" aria-labelledby="new-project-title">
         <h3 className="section-title" id="new-project-title">
           New Project
         </h3>
@@ -75,7 +75,7 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
       </section>
 
       {savedProjects.length > 0 && (
-        <section className="card" aria-labelledby="saved-projects-title">
+        <section className="card picker__saved" aria-labelledby="saved-projects-title">
           <h3 className="section-title" id="saved-projects-title">
             Saved Projects
           </h3>
@@ -97,6 +97,6 @@ export function ProjectPicker({ onOpenDiagnostics }: { onOpenDiagnostics: () => 
           <Stethoscope size={14} aria-hidden /> Diagnostics
         </button>
       </div>
-    </>
+    </div>
   );
 }

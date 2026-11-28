@@ -39,6 +39,38 @@ export function App() {
   const tracks = project?.tracks ?? [];
   const hasAnyRecordedTake = tracks.some((t) => t.selectedTakeId);
 
+  const brand = (
+    <h1 className="brand">
+      <AudioWaveform size={20} aria-hidden /> MultitrackIt
+    </h1>
+  );
+
+  // Home and Diagnostics have no video to show, so they take the whole
+  // window as one centred, scrolling page rather than a sidebar beside an
+  // empty stage.
+  if (showDiagnostics || !project) {
+    return (
+      <main className="page">
+        <div className={`page__inner${showDiagnostics ? " page__inner--wide" : ""}`}>
+          {brand}
+          {/* The Diagnostics panel replaces the recording UI rather than
+              sitting alongside it, keeping a hard boundary between the app
+              and the instrument measuring it (ADR 0004). Its only door is
+              on the home screen (ADR 0007) — the suite builds its own
+              ephemeral Project, so it doesn't need a real one open. */}
+          {showDiagnostics ? (
+            <section className="card">
+              <DiagnosticsPanel onClose={() => setShowDiagnostics(false)} />
+            </section>
+          ) : (
+            <ProjectPicker onOpenDiagnostics={() => setShowDiagnostics(true)} />
+          )}
+        </div>
+        <Toast message={error} onDismiss={clearError} />
+      </main>
+    );
+  }
+
   // Two panes, both sized to the viewport: controls on the left (the only
   // thing that ever scrolls, and only when there are more Tracks than fit)
   // and the video grid on the right, sized to fit its pane so the grid is
@@ -48,40 +80,16 @@ export function App() {
   return (
     <main className="app">
       <aside className="app__controls">
-        <h1 className="brand">
-          <AudioWaveform size={20} aria-hidden /> MultitrackIt
-        </h1>
-
-        {/* The Diagnostics panel replaces the recording UI rather than
-            sitting alongside it, keeping a hard boundary between the app and
-            the instrument measuring it (ADR 0004). Its only door is on the
-            home screen (ADR 0007) — the suite builds its own ephemeral
-            Project, so it doesn't need a real one open. */}
-        {showDiagnostics && (
-          <section className="card">
-            <DiagnosticsPanel onClose={() => setShowDiagnostics(false)} />
-          </section>
-        )}
-
-        {!showDiagnostics && !project && <ProjectPicker onOpenDiagnostics={() => setShowDiagnostics(true)} />}
-
-        {!showDiagnostics && project && (
-          <>
-            <Toolbar projectName={project.name} hasAnyRecordedTake={hasAnyRecordedTake} />
-            <TempoMetronome />
-            <MonitorMixPanel />
-            <GuideSection />
-            <TrackList tracks={tracks} />
-          </>
-        )}
+        {brand}
+        <Toolbar projectName={project.name} hasAnyRecordedTake={hasAnyRecordedTake} />
+        <TempoMetronome />
+        <MonitorMixPanel />
+        <GuideSection />
+        <TrackList tracks={tracks} />
       </aside>
 
       <div className="app__stage">
-        {project && !showDiagnostics && tracks.length === 0 && !isRecording ? (
-          <EmptyState />
-        ) : (
-          project && <VideoGrid tracks={tracks} />
-        )}
+        {tracks.length === 0 && !isRecording ? <EmptyState /> : <VideoGrid tracks={tracks} />}
       </div>
 
       <Toast message={error} onDismiss={clearError} />
