@@ -7,6 +7,7 @@ import type {
   StoredDiagnosticsReport,
   StoredMediaFile,
   StoredProjectSnapshot,
+  UnsavedChangesChoice,
 } from "./ipcTypes";
 
 contextBridge.exposeInMainWorld("projectStorage", {
@@ -32,4 +33,20 @@ contextBridge.exposeInMainWorld("appMenu", {
     ipcRenderer.on("app-menu:command", handler);
     return () => ipcRenderer.removeListener("app-menu:command", handler);
   },
+});
+
+// The window's side of unsaved-changes handling. The renderer reports
+// whether the open Project has unsaved changes; while it does, closing the
+// window is handed to the renderer (`onCloseRequested`) to resolve — save,
+// discard, or stay — and it closes the window itself once that's settled.
+contextBridge.exposeInMainWorld("appWindow", {
+  setDirty: (dirty: boolean) => ipcRenderer.send("window:set-dirty", dirty),
+  askUnsavedChanges: (projectName: string): Promise<UnsavedChangesChoice> =>
+    ipcRenderer.invoke("window:ask-unsaved-changes", projectName),
+  onCloseRequested: (listener: () => void) => {
+    const handler = () => listener();
+    ipcRenderer.on("window:close-requested", handler);
+    return () => ipcRenderer.removeListener("window:close-requested", handler);
+  },
+  confirmClose: () => ipcRenderer.send("window:confirm-close"),
 });

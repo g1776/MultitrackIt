@@ -42,3 +42,6 @@ export type AppMenuCommand =
   | { type: "new-project" }
   | { type: "open-project"; id: string }
   | { type: "save" };
+
+/** The answer to "Save changes to this Project?" — asked before closing the window or leaving the Project. */
+export type UnsavedChangesChoice = "save" | "discard" | "cancel";

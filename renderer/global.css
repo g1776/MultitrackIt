@@ -454,6 +454,15 @@ section {
   background: var(--record);
 }
 
+/* Marks the Save button while the Project has unsaved changes. Accent, not
+   record red: red is reserved for recording (ADR 0007). */
+.unsaved-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 /* ---- Tempo & Metronome pill (#33) -------------------------------------- */
 
 .tempo-pill {

@@ -1,5 +1,5 @@
 import { useProjectStore } from "../store/useProjectStore";
-import { useTransportStore } from "../store/useTransportStore";
+import { confirmLeaveProject } from "./unsavedChanges";
 
 /** Mirrors `AppMenuCommand` in `electron/ipcTypes.ts` (the renderer can't import across that rootDir). */
 export type AppMenuCommand =
@@ -18,22 +18,6 @@ declare global {
   }
 }
 
-/** True while a lead-in, recording, or playback is running — nothing should swap the Project out from under it. */
-export function isTransportBusy(): boolean {
-  const { isRecording, isPlaying, leadInPhase } = useTransportStore.getState();
-  return isRecording || isPlaying || leadInPhase !== null;
-}
-
-/**
- * Asks before discarding the open Project (if there is one). Returns false if
- * the user declines or something is recording/playing.
- */
-export function confirmLeaveProject(): boolean {
-  if (!useProjectStore.getState().project) return true;
-  if (isTransportBusy()) return false;
-  return window.confirm("Leave this Project? Anything not saved will be lost.");
-}
-
 async function handleCommand(command: AppMenuCommand): Promise<void> {
   const store = useProjectStore.getState();
   switch (command.type) {
@@ -42,11 +26,11 @@ async function handleCommand(command: AppMenuCommand): Promise<void> {
       return;
     case "new-project":
       if (!store.project) return;
-      if (confirmLeaveProject()) await store.closeProject();
+      if (await confirmLeaveProject()) await useProjectStore.getState().closeProject();
       return;
     case "open-project":
       if (store.project?.id === command.id) return;
-      if (confirmLeaveProject()) await store.loadProject(command.id);
+      if (await confirmLeaveProject()) await useProjectStore.getState().loadProject(command.id);
       return;
   }
 }

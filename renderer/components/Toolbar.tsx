@@ -2,7 +2,7 @@ import { ArrowLeft, Camera, CameraOff, Circle, Play, Save, Square } from "lucide
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
-import { confirmLeaveProject } from "../menu/appMenu";
+import { confirmLeaveProject } from "../menu/unsavedChanges";
 
 /**
  * The open Project's name and transport: save, arm, record a new Track, and
@@ -19,6 +19,7 @@ export function Toolbar({
   const saveProject = useProjectStore((s) => s.saveProject);
   const closeProject = useProjectStore((s) => s.closeProject);
   const isSaving = useProjectStore((s) => s.isSaving);
+  const isDirty = useProjectStore((s) => s.isDirty);
   const trackCount = useProjectStore((s) => s.project?.tracks.length ?? 0);
 
   const isRecording = useTransportStore((s) => s.isRecording);
@@ -33,8 +34,8 @@ export function Toolbar({
   const busy = leadInPhase !== null || isRecording || isPlaying;
   const recordingNewTrack = isRecording && recordingTrackId === undefined;
 
-  function leaveProject() {
-    if (confirmLeaveProject()) void closeProject();
+  async function leaveProject() {
+    if (await confirmLeaveProject()) await closeProject();
   }
 
   return (
@@ -43,7 +44,7 @@ export function Toolbar({
         <button
           type="button"
           className="btn--quiet btn--sm"
-          onClick={leaveProject}
+          onClick={() => void leaveProject()}
           disabled={busy}
           aria-label="Back to Projects"
           title="Back to Projects"
@@ -58,9 +59,11 @@ export function Toolbar({
           className="btn--sm"
           onClick={() => void saveProject()}
           disabled={isSaving}
+          title={isDirty ? "Unsaved changes — Save (Ctrl+S)" : "Save (Ctrl+S)"}
         >
           <Save size={14} aria-hidden />
           {isSaving ? "Saving…" : "Save"}
+          {isDirty && !isSaving && <span className="unsaved-dot" aria-label="unsaved changes" />}
         </button>
       </div>
 

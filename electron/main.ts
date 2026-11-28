@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type {
@@ -6,6 +6,7 @@ import type {
   StoredMediaFile,
   StoredProjectSnapshot,
   StoredProjectSummary,
+  UnsavedChangesChoice,
 } from "./ipcTypes";
 import { AppMenu } from "./appMenu";
 
@@ -145,6 +146,60 @@ ipcMain.handle("project:load", async (_event, id: string) => {
 });
 ipcMain.handle("project:list", () => listProjects());
 
+// Each window's open Project has unsaved changes (as last reported by its
+// renderer). Only then is closing intercepted, so a window whose renderer
+// has nothing to lose — or has crashed — always closes normally.
+const dirtyWindows = new WeakSet<BrowserWindow>();
+// Windows whose renderer has resolved their unsaved changes and asked to close.
+const closeConfirmedWindows = new WeakSet<BrowserWindow>();
+// Set while the app is quitting, so a quit held up by a prompt still quits
+// once the prompt is answered (on macOS, closing the last window alone doesn't).
+let isQuitting = false;
+
+ipcMain.on("window:set-dirty", (event, dirty: boolean) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  if (dirty) dirtyWindows.add(win);
+  else dirtyWindows.delete(win);
+  win.setDocumentEdited(dirty);
+});
+
+ipcMain.handle(
+  "window:ask-unsaved-changes",
+  async (event, projectName: string): Promise<UnsavedChangesChoice> => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      type: "warning" as const,
+      title: "MultitrackIt",
+      buttons: ["Save", "Don't Save", "Cancel"],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+      message: `Save changes to "${projectName}"?`,
+      detail: "Your changes will be lost if you don't save them.",
+    };
+    const { response } = win
+      ? await dialog.showMessageBox(win, options)
+      : await dialog.showMessageBox(options);
+    const choice = (["save", "discard", "cancel"] as const)[response] ?? "cancel";
+    // Staying put also calls off a quit that was waiting on this answer.
+    if (choice === "cancel") isQuitting = false;
+    return choice;
+  }
+);
+
+ipcMain.on("window:confirm-close", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  closeConfirmedWindows.add(win);
+  if (isQuitting) app.quit();
+  else win.close();
+});
+
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -158,6 +213,19 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  win.on("close", (event) => {
+    if (!dirtyWindows.has(win) || closeConfirmedWindows.has(win)) return;
+    // Hand the decision to the renderer, which can save before closing.
+    event.preventDefault();
+    win.webContents.send("window:close-requested");
+  });
+  // A renderer that crashed or reloaded can no longer answer — never let it
+  // trap the window open.
+  win.webContents.on("render-process-gone", () => dirtyWindows.delete(win));
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) dirtyWindows.delete(win);
   });
 
   if (isDev && process.env.VITE_DEV_SERVER_URL) {

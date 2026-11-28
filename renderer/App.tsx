@@ -14,12 +14,14 @@ import { EmptyState } from "./components/EmptyState";
 import { Toast } from "./components/Toast";
 import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { subscribeToAppMenu } from "./menu/appMenu";
+import { subscribeToWindowClose } from "./menu/unsavedChanges";
 
 export function App() {
   const project = useProjectStore((s) => s.project);
   const error = useProjectStore((s) => s.error);
   const clearError = useProjectStore((s) => s.clearError);
   const refreshSavedProjects = useProjectStore((s) => s.refreshSavedProjects);
+  const isDirty = useProjectStore((s) => s.isDirty);
   const isRecording = useTransportStore((s) => s.isRecording);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
 
@@ -35,6 +37,16 @@ export function App() {
 
   // File menu (New Project / Open Recent / Save) — Electron only.
   useEffect(() => subscribeToAppMenu(), []);
+
+  // Asks before the window closes on unsaved changes — Electron only.
+  useEffect(() => subscribeToWindowClose(), []);
+
+  // The window title names the open Project and marks unsaved changes, as
+  // desktop document apps do.
+  const projectName = project?.name;
+  useEffect(() => {
+    document.title = projectName ? `${isDirty ? "• " : ""}${projectName} — MultitrackIt` : "MultitrackIt";
+  }, [projectName, isDirty]);
 
   const tracks = project?.tracks ?? [];
   const hasAnyRecordedTake = tracks.some((t) => t.selectedTakeId);

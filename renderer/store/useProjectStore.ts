@@ -3,6 +3,7 @@ import type { Project } from "../../src/engine/types";
 import type { ProjectSummary } from "../../src/persistence/types";
 import { createBlobUrlMediaRef, fetchBlobUrlMedia } from "../../src/adapters/mediaCodec";
 import { prepareSnapshotForSave, rehydrateSnapshot } from "../../src/persistence/projectPersistence";
+import { projectFingerprint } from "../../src/persistence/unsavedChanges";
 import { clampMonitorLevel } from "../../src/engine/monitorMix";
 import { clampBpm } from "../../src/ui/tempoControls";
 import { engine, storage } from "./engine";
@@ -14,6 +15,13 @@ interface ProjectState {
   monitorMixLevels: Record<string, number>;
   isSaving: boolean;
   error: string | null;
+  /**
+   * The open Project's fingerprint as of its last save, load, or creation —
+   * what "no unsaved changes" means. Null when no Project is open.
+   */
+  savedFingerprint: string | null;
+  /** True when the open Project differs from what was last saved (or loaded). Derived; never set directly. */
+  isDirty: boolean;
 
   refreshProject: () => void;
   refreshSavedProjects: () => Promise<void>;
@@ -122,6 +130,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   monitorMixLevels: {},
   isSaving: false,
   error: null,
+  savedFingerprint: null,
+  isDirty: false,
 
   refreshProject: () => {
     set({ project: snapshotProject(engine.getActiveProject()) });
@@ -144,16 +154,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set({ error: (e as Error).message });
       return;
     }
-    set({ monitorMixLevels: {} });
+    set({ monitorMixLevels: {}, savedFingerprint: currentFingerprint() });
     get().refreshProject();
   },
 
   saveProject: async () => {
     set({ error: null, isSaving: true });
     try {
+      // A tempo change still waiting to regenerate the Metronome would
+      // otherwise be saved against the stale click.
+      flushPendingMetronomeRegenerate();
       const snapshot = engine.exportSnapshot();
+      // Taken from what's actually written, so a change made while the save
+      // is in flight still reads as unsaved afterwards.
+      const fingerprint = projectFingerprint(snapshot);
       const prepared = await prepareSnapshotForSave(snapshot, fetchBlobUrlMedia);
       await storage.saveProject(prepared.snapshot, prepared.media);
+      set({ savedFingerprint: fingerprint });
       await get().refreshSavedProjects();
     } catch (e) {
       set({ error: (e as Error).message });
@@ -172,6 +189,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       engine.loadSnapshot(snapshot);
       set({
         monitorMixLevels: Object.fromEntries(snapshot.monitorMix.map((m) => [m.targetId, m.level])),
+        savedFingerprint: currentFingerprint(),
       });
       useTransportStore.getState().reset();
       get().refreshProject();
@@ -264,7 +282,28 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       // Leaving anyway — a failed stop shouldn't trap the user in the Project.
     }
     useTransportStore.getState().reset();
-    set({ project: null, monitorMixLevels: {}, error: null });
+    set({ project: null, monitorMixLevels: {}, error: null, savedFingerprint: null });
     await get().refreshSavedProjects();
   },
 }));
+
+function currentFingerprint(): string | null {
+  return engine.getActiveProject() ? projectFingerprint(engine.exportSnapshot()) : null;
+}
+
+// Every change to the open Project reaches the store as a new `project` or
+// `monitorMixLevels` (or a new saved baseline), so recomputing `isDirty` on
+// exactly those keeps it in step without each action having to remember to.
+// Comparing against the engine's own snapshot, rather than flagging each
+// action as dirtying, means undoing a change reads as clean again.
+useProjectStore.subscribe((state, previous) => {
+  if (
+    state.project === previous.project &&
+    state.monitorMixLevels === previous.monitorMixLevels &&
+    state.savedFingerprint === previous.savedFingerprint
+  ) {
+    return;
+  }
+  const isDirty = state.project !== null && currentFingerprint() !== state.savedFingerprint;
+  if (isDirty !== state.isDirty) useProjectStore.setState({ isDirty });
+});
