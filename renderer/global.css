@@ -152,10 +152,6 @@ body {
   font-weight: var(--font-weight-bold);
 }
 
-.topbar .tempo-pill {
-  box-shadow: none;
-}
-
 .topbar .status {
   margin: 0 var(--space-2) 0 0;
   font-size: var(--font-size-sm);
@@ -538,107 +534,20 @@ section {
   background: var(--accent);
 }
 
-/* ---- Tempo & Metronome pill (#33) -------------------------------------- */
+/* ---- Project tempo readout ---------------------------------------------- */
 
-.tempo-pill {
-  display: flex;
-  align-items: stretch;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-sm);
-  transition: border-color 120ms ease;
-}
-
-.tempo-pill--on {
-  border-color: var(--accent);
-}
-
-.tempo-pill__toggle {
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  flex-shrink: 0;
-  border: none;
-  border-radius: 0;
-  background: var(--paper-sunken);
+.project-tempo {
+  display: inline-flex;
+  gap: var(--space-1);
   color: var(--ink-soft);
-}
-
-.tempo-pill__toggle:hover:not(:disabled) {
-  border: none;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.tempo-pill__toggle[aria-pressed="true"],
-.tempo-pill__toggle[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.tempo-pill__bpm {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-}
-
-.tempo-pill__value {
-  min-width: 7ch;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-align: center;
-  font-weight: var(--font-weight-bold);
-  font-variant-numeric: tabular-nums;
-  cursor: ns-resize;
   user-select: none;
-  touch-action: none;
-  border-radius: var(--radius-sm);
-  padding: 2px var(--space-1);
 }
 
-.tempo-pill__value:hover {
-  background: var(--paper-sunken);
-}
-
-.tempo-pill__value--disabled {
-  cursor: default;
+.project-tempo__sep {
   color: var(--ink-faint);
-}
-
-.tempo-pill__value--disabled:hover {
-  background: transparent;
-}
-
-.tempo-pill__input {
-  width: 7ch;
-  min-height: 28px;
-  text-align: center;
-  font-weight: var(--font-weight-bold);
-  font-variant-numeric: tabular-nums;
-  border-color: var(--accent);
-}
-
-.stepper-btn {
-  width: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: var(--radius-pill);
-  touch-action: none;
-}
-
-.tempo-pill__meter {
-  border: none;
-  border-left: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  padding: 0 var(--space-3);
-  cursor: pointer;
 }
 
 /* ---- Monitor Mix fader bank (#34) -------------------------------------- */

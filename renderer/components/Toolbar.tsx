@@ -5,14 +5,16 @@ import { CountIn } from "./CountIn";
 import { confirmLeaveProject } from "../menu/unsavedChanges";
 import { DoubleClickName } from "./controls/DoubleClickName";
 import { Popover } from "./controls/Popover";
-import { TempoMetronome } from "./TempoMetronome";
+import { ProjectTempo } from "./ProjectTempo";
+import { MetronomeToggle } from "./MetronomeToggle";
 import { MonitorMixPanel } from "./MonitorMixPanel";
 import { GuideSection } from "./GuideSection";
 import { Timecode } from "./Timecode";
 import { ReturnToStartIcon } from "./controls/ReturnToStartIcon";
 
 /**
- * The thin top bar: Project title and save on the left, tempo and the
+ * The thin top bar: Project title (with its read-only tempo and meter) and
+ * save on the left, the Metronome toggle and the
  * Monitor Mix / backing track popovers in the middle, transport (arm,
  * record, play all) on the right. Diagnostics is not reachable from here
  * (ADR 0007, #36) — it lives on the home screen, which the back button
@@ -66,6 +68,7 @@ export function Toolbar({
           <ArrowLeft size={16} aria-hidden />
         </button>
         <DoubleClickName name={projectName} onRename={renameProject} className="topbar__name" />
+        <ProjectTempo />
         <button
           type="button"
           className="btn--sm"
@@ -90,7 +93,7 @@ export function Toolbar({
       </div>
 
       <div className="topbar__group topbar__group--center">
-        <TempoMetronome />
+        <MetronomeToggle />
         <Popover
           label="Monitor Mix"
           title="Monitor Mix — what you hear while recording"
