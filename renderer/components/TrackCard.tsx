@@ -47,6 +47,7 @@ export function TrackCard({ track, timelineMs }: { track: Track; timelineMs: num
 
   return (
     <li className={classes}>
+      <div className="track-card__head">
       <div className="track-card__thumb">
         {thumbnail ? <img src={thumbnail} alt="" /> : <Video size={18} aria-hidden />}
       </div>
@@ -130,6 +131,7 @@ export function TrackCard({ track, timelineMs }: { track: Track; timelineMs: num
             )}
           </Popover>
         </div>
+      </div>
       </div>
 
       <TrackWaveform

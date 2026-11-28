@@ -37,4 +37,8 @@ latency correction is visible.
 - Take chips are replaced by the badge + popover; comping is one extra click.
 - Waveforms are decoded in the renderer from each Take's media (cached per
   media ref), reusing the diagnostics `downsamplePeaks` reduction.
-- Not done: a playhead, click-to-seek, per-lane Monitor Mix level.
+- Update: lanes are now flush rows under a bar ruler (from the Project tempo
+  and meter) with bar lines and a playhead. The playhead is a UI readout of
+  the playback clock from the moment play/record starts, not something
+  scheduling reads from.
+- Not done: click-to-seek, per-lane Monitor Mix level.

@@ -1,6 +1,12 @@
 import { useEffect, useRef } from "react";
 import type { TakeWaveform } from "./useTakeWaveform";
 
+// Fixed backing-store width: the canvas is stretched to its place on the
+// timeline with CSS. Sizing it from the timeline scale would clear it (a
+// canvas wipes itself on resize) every time another Take's length changed
+// that scale, with nothing re-drawing it.
+const CANVAS_WIDTH = 1200;
+
 /**
  * A Take's waveform in a lane whose full width is `timelineMs` of the
  * Project timeline, so every Track's waveform shares one time scale. The
@@ -45,7 +51,7 @@ export function TrackWaveform({
       {waveform && (
         <canvas
           ref={canvasRef}
-          width={Math.max(1, Math.round(width * 10))}
+          width={CANVAS_WIDTH}
           height={64}
           className="waveform-lane__canvas"
           style={{ left: `${left}%`, width: `${width}%` }}
