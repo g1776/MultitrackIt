@@ -96,33 +96,118 @@ body {
   overflow: hidden;
 }
 
-/* ---- Shell: controls rail left, video stage right ---------------------- */
+/* ---- Shell: top bar, video stage, track lanes ------------------------- */
 
 .app {
   display: grid;
-  /* The rail grows a little with the window so the mixer has room on big
-     screens, but never past what reads as a sidebar. */
-  grid-template-columns: clamp(380px, 32vw, 500px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
 
-/* The one scrollable region — a Project with many Tracks overflows here
-   rather than pushing the grid off screen. */
-.app__controls {
-  min-height: 0;
-  min-width: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: var(--space-5) var(--space-4);
+.topbar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-4);
-  border-right: 1px solid var(--line);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-raised);
 }
 
-/* Cards keep their natural height; the rail scrolls instead of squashing them. */
-.app__controls > * {
-  flex-shrink: 0;
+.topbar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topbar__group--title {
+  flex: 1 1 0;
+}
+
+.topbar__group--center {
+  flex: 0 0 auto;
+}
+
+.topbar__group--transport {
+  flex: 1 1 0;
+  justify-content: flex-end;
+}
+
+.topbar button {
+  white-space: nowrap;
+}
+
+.topbar__name {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.topbar .tempo-pill {
+  box-shadow: none;
+}
+
+.topbar .status {
+  margin: 0 var(--space-2) 0 0;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+/* The bottom strip: capped so the video grid always keeps most of the
+   window; lanes scroll inside it. */
+.app__tracks {
+  max-height: 38vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--paper-raised);
+}
+
+.app__tracks .track-list {
+  padding: var(--space-2) var(--space-4);
+}
+
+/* Popovers (Monitor Mix, Backing track, Takes, Advanced). */
+.popover {
+  display: inline-flex;
+}
+
+.popover__panel {
+  position: fixed;
+  z-index: 50;
+  max-width: calc(100vw - 16px);
+  padding: var(--space-3);
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.popover__panel > .card {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.dc-name {
+  cursor: default;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  user-select: none;
+}
+
+.dc-name:hover {
+  background: var(--paper-sunken);
+}
+
+input.dc-name--editing {
+  min-height: 28px;
+  width: 100%;
+  font: inherit;
+  user-select: auto;
 }
 
 /* Centres the grid in whatever space is left over once it has been shrunk
@@ -137,17 +222,6 @@ body {
   padding: var(--space-5);
   container-type: size;
   background: var(--paper-sunken);
-}
-
-@media (max-width: 800px) {
-  .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr minmax(0, 40%);
-  }
-  .app__controls {
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
 }
 
 .brand {
@@ -415,54 +489,6 @@ section {
   gap: var(--space-3);
   padding: var(--space-4) 0;
   border-top: 1px solid var(--line);
-}
-
-/* ---- Toolbar ----------------------------------------------------------- */
-
-.toolbar__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-
-.toolbar__name {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The Project name reads as a heading, and reveals it's editable on hover
-   and focus — a click renames it. */
-input.toolbar__name {
-  flex: 1;
-  width: 100%;
-  font-size: var(--font-size-lg);
-  border-color: transparent;
-  background: transparent;
-}
-
-input.toolbar__name:hover {
-  border-color: var(--line);
-}
-
-input.toolbar__name:focus {
-  background: var(--paper-raised);
-}
-
-.toolbar__transport {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.toolbar__transport > button {
-  flex: 1 1 auto;
-  white-space: nowrap;
 }
 
 .armed-dot {
@@ -784,7 +810,7 @@ input.toolbar__name:focus {
   cursor: pointer;
 }
 
-/* ---- Track cards (#35) ------------------------------------------------- */
+/* ---- Track lanes ------------------------------------------------------- */
 
 .track-list {
   list-style: none;
@@ -792,17 +818,20 @@ input.toolbar__name:focus {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
+/* One lane: thumbnail | name + controls | waveform. */
 .track-card {
-  display: flex;
+  display: grid;
+  grid-template-columns: 96px 240px minmax(0, 1fr);
+  align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
+  height: 64px;
+  padding: 5px var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--paper-raised);
-  box-shadow: var(--shadow-sm);
 }
 
 .track-card--recording {
@@ -814,10 +843,8 @@ input.toolbar__name:focus {
 }
 
 .track-card__thumb {
-  position: relative;
   width: 96px;
   height: 54px;
-  flex-shrink: 0;
   border-radius: var(--radius-sm);
   background: var(--stage);
   overflow: hidden;
@@ -834,45 +861,31 @@ input.toolbar__name:focus {
   display: block;
 }
 
-.track-card__body {
+.track-card__controls {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  flex: 1;
+  gap: var(--space-1);
   min-width: 0;
-}
-
-.track-card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
 }
 
 .track-card__name {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 28px;
-  padding: 0 var(--space-1);
-  border: 1px solid transparent;
-  background: transparent;
   font-weight: var(--font-weight-bold);
-}
-
-.track-card__name:hover {
-  border-color: var(--line);
 }
 
 .track-card__actions {
   display: flex;
+  align-items: center;
   gap: var(--space-1);
-  flex-shrink: 0;
+}
+
+.track-card__gear {
+  margin-left: auto;
 }
 
 .ms-btn {
-  width: 28px;
-  min-width: 28px;
+  width: 26px;
+  min-width: 26px;
+  min-height: 26px;
   padding: 0;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
@@ -890,46 +903,74 @@ input.toolbar__name:focus {
   color: var(--paper);
 }
 
-.track-card__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.track-card__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.track-card__meta > button {
-  margin-left: auto;
-}
-
-.take-strip {
-  display: flex;
-  gap: var(--space-1);
-  flex-wrap: wrap;
-}
-
-.take-chip {
-  min-height: 24px;
-  padding: 0 10px;
+/* Small red record dot: a new Take on this Track. */
+.track-card__rec {
+  width: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-normal);
+  background: var(--record);
+  border-color: var(--record);
+  color: var(--on-accent);
 }
 
-.take-chip[aria-pressed="true"] {
+.track-card__rec:hover:not(:disabled) {
+  background: var(--record-strong);
+  border-color: var(--record-strong);
+}
+
+.take-badge {
+  min-height: 26px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.take-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.take-menu__item {
+  min-height: 26px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+}
+
+.take-menu__item[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: var(--font-weight-bold);
+}
+
+.waveform-lane {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunken);
+  color: var(--accent);
+}
+
+.waveform-lane--muted {
+  opacity: 0.4;
+}
+
+.waveform-lane__canvas {
+  position: absolute;
+  top: 0;
+  height: 100%;
 }
 
 .offset-input {

@@ -5,9 +5,6 @@ import { useProjectStore } from "./store/useProjectStore";
 import { useTransportStore } from "./store/useTransportStore";
 import { ProjectPicker } from "./components/ProjectPicker";
 import { Toolbar } from "./components/Toolbar";
-import { TempoMetronome } from "./components/TempoMetronome";
-import { MonitorMixPanel } from "./components/MonitorMixPanel";
-import { GuideSection } from "./components/GuideSection";
 import { TrackList } from "./components/TrackList";
 import { VideoGrid } from "./components/VideoGrid";
 import { EmptyState } from "./components/EmptyState";
@@ -83,26 +80,25 @@ export function App() {
     );
   }
 
-  // Two panes, both sized to the viewport: controls on the left (the only
-  // thing that ever scrolls, and only when there are more Tracks than fit)
-  // and the video grid on the right, sized to fit its pane so the grid is
-  // always wholly visible. Keeping the grid on screen alongside the
+  // Three bands, all sized to the viewport: a thin top bar (title, save,
+  // tempo, transport), the video grid filling the middle, and the Track
+  // lanes along the bottom (the only thing that scrolls, and only when there
+  // are more Tracks than fit). Keeping the grid on screen alongside the
   // transport is what makes sync problems observable while recording rather
   // than only after scrolling to find the grid.
   return (
     <main className="app">
-      <aside className="app__controls">
-        {brand}
-        <Toolbar projectName={project.name} hasAnyRecordedTake={hasAnyRecordedTake} />
-        <TempoMetronome />
-        <MonitorMixPanel />
-        <GuideSection />
-        <TrackList tracks={tracks} />
-      </aside>
+      <Toolbar projectName={project.name} hasAnyRecordedTake={hasAnyRecordedTake} />
 
       <div className="app__stage">
         {tracks.length === 0 && !isRecording ? <EmptyState /> : <VideoGrid tracks={tracks} />}
       </div>
+
+      {tracks.length > 0 && (
+        <section className="app__tracks" aria-label="Tracks">
+          <TrackList tracks={tracks} />
+        </section>
+      )}
 
       <Toast message={error} onDismiss={clearError} />
     </main>

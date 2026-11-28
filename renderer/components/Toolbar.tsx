@@ -1,14 +1,20 @@
-import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Play, Save, Square } from "lucide-react";
+import { ArrowLeft, Camera, CameraOff, Circle, CopyPlus, Headphones, Music, Play, Save, Square } from "lucide-react";
 import { useProjectStore } from "../store/useProjectStore";
 import { useTransportStore } from "../store/useTransportStore";
 import { CountIn } from "./CountIn";
 import { confirmLeaveProject } from "../menu/unsavedChanges";
-import { TrackNameInput } from "./controls/TrackNameInput";
+import { DoubleClickName } from "./controls/DoubleClickName";
+import { Popover } from "./controls/Popover";
+import { TempoMetronome } from "./TempoMetronome";
+import { MonitorMixPanel } from "./MonitorMixPanel";
+import { GuideSection } from "./GuideSection";
 
 /**
- * The open Project's name and transport: save, arm, record a new Track, and
- * play. Diagnostics is no longer reachable from here (ADR 0007, #36) — it
- * lives on the home screen, which the back button returns to.
+ * The thin top bar: Project title and save on the left, tempo and the
+ * Monitor Mix / backing track popovers in the middle, transport (arm,
+ * record, play all) on the right. Diagnostics is not reachable from here
+ * (ADR 0007, #36) — it lives on the home screen, which the back button
+ * returns to.
  */
 export function Toolbar({
   projectName,
@@ -23,7 +29,6 @@ export function Toolbar({
   const isDirty = useProjectStore((s) => s.isDirty);
   const renameProject = useProjectStore((s) => s.renameProject);
   const saveProjectAs = useProjectStore((s) => s.saveProjectAs);
-  const trackCount = useProjectStore((s) => s.project?.tracks.length ?? 0);
 
   const isRecording = useTransportStore((s) => s.isRecording);
   const leadInPhase = useTransportStore((s) => s.leadInPhase);
@@ -42,8 +47,8 @@ export function Toolbar({
   }
 
   return (
-    <section className="card">
-      <div className="toolbar__header">
+    <header className="topbar">
+      <div className="topbar__group topbar__group--title">
         <button
           type="button"
           className="btn--quiet btn--sm"
@@ -54,8 +59,7 @@ export function Toolbar({
         >
           <ArrowLeft size={16} aria-hidden />
         </button>
-        {/* Click to rename; saved with the next Save, like any other change. */}
-        <TrackNameInput name={projectName} onRename={renameProject} className="toolbar__name" />
+        <DoubleClickName name={projectName} onRename={renameProject} className="topbar__name" />
         <button
           type="button"
           className="btn--sm"
@@ -79,9 +83,38 @@ export function Toolbar({
         </button>
       </div>
 
-      <div className="toolbar__transport">
+      <div className="topbar__group topbar__group--center">
+        <TempoMetronome />
+        <Popover
+          label="Monitor Mix"
+          title="Monitor Mix — what you hear while recording"
+          trigger={
+            <>
+              <Headphones size={14} aria-hidden /> Mix
+            </>
+          }
+          width={440}
+        >
+          <MonitorMixPanel />
+        </Popover>
+        <Popover
+          label="Backing track"
+          trigger={
+            <>
+              <Music size={14} aria-hidden /> Backing
+            </>
+          }
+          width={320}
+        >
+          <GuideSection />
+        </Popover>
+      </div>
+
+      <div className="topbar__group topbar__group--transport">
+        <CountIn />
         <button
           type="button"
+          className="btn--sm"
           onClick={() => void armToggle()}
           disabled={leadInPhase !== null || isRecording}
           aria-pressed={isArmed}
@@ -90,11 +123,11 @@ export function Toolbar({
           {isArmed ? (
             <>
               <span className="armed-dot is-recording" aria-hidden />
-              <CameraOff size={16} aria-hidden /> Disarm
+              <CameraOff size={14} aria-hidden /> Disarm
             </>
           ) : (
             <>
-              <Camera size={16} aria-hidden /> Arm
+              <Camera size={14} aria-hidden /> Arm
             </>
           )}
         </button>
@@ -103,9 +136,10 @@ export function Toolbar({
           className={`btn--record${recordingNewTrack ? " is-recording" : ""}`}
           onClick={() => void recordToggle(undefined)}
           disabled={leadInPhase !== null || isPlaying || (isRecording && recordingTrackId !== undefined)}
+          title="Record a new Track"
         >
           {recordingNewTrack ? <Square size={14} aria-hidden fill="currentColor" /> : <Circle size={14} aria-hidden fill="currentColor" />}
-          {recordingNewTrack ? "Stop" : "Record new Track"}
+          {recordingNewTrack ? "Stop" : "Record"}
         </button>
         {hasAnyRecordedTake && (
           <button
@@ -119,12 +153,6 @@ export function Toolbar({
           </button>
         )}
       </div>
-
-      <CountIn />
-
-      {isRecording && trackCount > 1 && (
-        <p className="hint">Monitoring {trackCount - 1} previously recorded Track(s) in sync while you record.</p>
-      )}
-    </section>
+    </header>
   );
 }
